@@ -1,0 +1,33 @@
+MIAPPCONTABLE - VERSION MEJORADA (PRIMERA ENTREGA)
+
+Esta versión parte del proyecto original y conserva la estructura de datos existente.
+
+CAMBIOS INCLUIDOS
+- Registro de usuarios con Supabase Auth (si el proyecto permite registros públicos).
+- Nombre personalizado de la contabilidad guardado en user_metadata de Supabase, para recuperarlo al iniciar sesión en otro dispositivo.
+- Tema claro y oscuro, recordado en el navegador.
+- Exportación de movimientos a CSV compatible con Excel.
+- Informe imprimible desde el navegador; desde el diálogo de impresión se puede elegir Guardar como PDF.
+- Eliminación sincronizable de movimientos, cuentas y deudas.
+- Protección para impedir eliminar cuentas con movimientos/abonos relacionados y deudas con abonos.
+- La cola offline ahora contempla eliminaciones y las vuelve a sincronizar.
+- Caché del service worker actualizada a mc-v2.
+
+IMPORTANTE ANTES DE PUBLICAR
+1. No borres ni recrees tablas ni registros de Supabase.
+2. Esta versión necesita que las políticas RLS de las tablas permitan DELETE al propietario del registro. Si no existe una política DELETE, la aplicación mostrará un error y no debe considerarse eliminada la fila.
+3. Comprueba que las políticas SELECT, INSERT, UPDATE y DELETE de accounts, movements, debts y debt_payments limitan cada fila a auth.uid() = user_id (o a la relación equivalente que ya use tu esquema). No copies políticas sin verificar el nombre real de las columnas.
+4. La app conserva el modelo de datos actual. No se incluyó una migración SQL porque el ZIP no contiene el esquema completo de Supabase y no es seguro inventar columnas o restricciones.
+
+PENDIENTE PARA UNA SIGUIENTE ENTREGA
+- PIN y bloqueo automático: no se incluyeron en esta entrega para no prometer una protección local que todavía no se ha probado.
+- Biometría: depende del navegador y dispositivo; requiere una implementación y pruebas específicas.
+- Archivo .xlsx nativo: por ahora se exporta CSV, que Excel puede abrir. El informe PDF se genera mediante Imprimir/Guardar como PDF.
+- Validar con el esquema real de Supabase y revisar las políticas RLS en el proyecto.
+
+PUBLICACIÓN EN GITHUB PAGES
+1. Descarga y descomprime el ZIP.
+2. En el repositorio Miappcontable, reemplaza index.html, offline.js y sw.js por los de esta entrega. Conserva los iconos y manifest.webmanifest incluidos.
+3. Confirma los cambios en la rama que publica GitHub Pages.
+4. Abre la página y recarga. Si el navegador conserva la versión anterior, cierra la PWA y vuelve a abrirla tras unos segundos.
+5. Prueba primero con registros de prueba, sin borrar información real.
