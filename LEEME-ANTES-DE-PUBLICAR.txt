@@ -31,3 +31,19 @@ PUBLICACIÓN EN GITHUB PAGES
 3. Confirma los cambios en la rama que publica GitHub Pages.
 4. Abre la página y recarga. Si el navegador conserva la versión anterior, cierra la PWA y vuelve a abrirla tras unos segundos.
 5. Prueba primero con registros de prueba, sin borrar información real.
+
+
+ACTUALIZACION DE TEMA OSCURO - VERDE PETROLEO
+- Se mejoro el contraste de fondos, tarjetas, botones, campos, textos y estados.
+- Se actualizo la version de cache del service worker para que los navegadores descarguen los archivos nuevos.
+- No se modificaron tablas, registros ni configuracion de Supabase.
+- Para publicar, reemplaza index.html y sw.js en la raiz del repositorio y confirma los cambios.
+
+ACTUALIZACIÓN: BLOQUEO DEL DISPOSITIVO
+- En Ajustes > Seguridad del dispositivo, el usuario puede registrar la autenticación integrada del teléfono/computador mediante WebAuthn.
+- El sistema operativo/navegador muestra el método compatible: huella, Face ID, PIN/código o método de verificación disponible. La aplicación no recibe ni almacena esos datos biométricos ni el PIN.
+- El registro es local a cada navegador/dispositivo y a cada usuario. Debe activarse por separado en cada dispositivo.
+- Se puede configurar el bloqueo al salir/cambiar de aplicación o tras 1, 5 o 15 minutos.
+- Requiere HTTPS y navegador compatible con WebAuthn y autenticador de plataforma. Si no está disponible, el inicio de sesión habitual de Supabase sigue funcionando.
+- Este bloqueo es una barrera local de privacidad de la interfaz; no sustituye la autenticación de Supabase ni el control de acceso RLS de la base de datos.
+\n\nACTUALIZACIÓN: EXPORTACIÓN EXCEL NATIVO (.XLSX)\n- Se agregó descarga de un libro .xlsx con hojas Movimientos, Cuentas, Deudas y Abonos.\n- Se conserva la descarga CSV como alternativa.\n- La biblioteca SheetJS se carga desde jsDelivr y el service worker intenta guardarla en caché. La primera carga requiere conexión a internet; si el módulo no está disponible, se puede usar CSV.\n- No modifica datos ni tablas de Supabase.\n- Para publicar esta actualización, reemplaza index.html y sw.js en GitHub Pages y confirma los cambios.\n

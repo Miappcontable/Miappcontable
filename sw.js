@@ -1,6 +1,7 @@
-const VERSION='mc-v3-petroleo';
+const VERSION='mc-v5-xlsx-export';
 const LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
-const FILES=['./','index.html','offline.js','manifest.webmanifest','icon-192.png','icon-512.png',LIB];
+const XLSX_LIB='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+const FILES=['./','index.html','offline.js','manifest.webmanifest','icon-192.png','icon-512.png',LIB,XLSX_LIB];
 self.addEventListener('install',e=>e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'}))))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('mc-')&&n!==VERSION).map(n=>caches.delete(n))))));
 // Solo archivos de la app; las peticiones a Supabase nunca se guardan

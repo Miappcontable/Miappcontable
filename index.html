@@ -53,12 +53,16 @@ body.dark #syncBar.bad{background:#512c32;color:#ffe5e8}
 body.dark footer{color:#a9c4c4}
 body.dark a{color:#63e3d8}
 body.dark hr{border-color:#285052}
+#deviceLock{position:fixed;inset:0;z-index:9999;background:#071b1d;color:#f0fbfa;display:flex;align-items:center;justify-content:center;padding:20px}
+#deviceLock .lockbox{width:min(100%,390px);background:#102b2d;border:1px solid #39777a;border-radius:20px;padding:24px;text-align:center;box-shadow:0 18px 60px #0009}
+#deviceLock .lockicon{font-size:42px;margin-bottom:10px}
 
 </style>
 </head>
 <body>
 <header><h1 id="appTitle">Miappcontable</h1><p>Tus cuentas, movimientos y deudas sincronizados en la nube.</p></header>
 <div id="syncBar" class="hidden" role="status"></div>
+<section id="deviceLock" class="hidden" aria-modal="true" role="dialog" aria-labelledby="lockTitle"><div class="lockbox"><div class="lockicon">🔐</div><h2 id="lockTitle">Miappcontable está bloqueada</h2><p class="muted">Confirma tu identidad con la seguridad de este dispositivo para continuar.</p><button class="primary" id="unlockDevice">Desbloquear con mi dispositivo</button><p id="lockMsg" class="muted" aria-live="polite"></p><button class="secondary" id="lockLogout">Cerrar sesión</button></div></section>
 <main>
 <section id="setup" class="card hidden">
  <h2>Conectar con Supabase</h2>
@@ -114,8 +118,9 @@ body.dark hr{border-color:#285052}
  </section>
  <section id="settings" class="tab hidden">
   <div class="card"><h2>Personalizar mi contabilidad</h2><label>Nombre de esta contabilidad</label><input id="ledgerName" maxlength="60" placeholder="Ej. Contabilidad del hogar"><button class="primary" id="saveLedgerName">Guardar nombre</button><p class="muted">El nombre se guarda en tu perfil de Supabase para que aparezca en tus dispositivos.</p></div>
+  <div class="card"><h2>Seguridad del dispositivo</h2><p class="muted">Usa la autenticación del teléfono o computador (huella, Face ID, PIN o método admitido por el sistema). Miappcontable no recibe ni guarda tu huella, rostro ni PIN.</p><div class="actions"><button class="primary" id="enableDeviceLock">Activar bloqueo del dispositivo</button><button class="danger" id="disableDeviceLock">Desactivar bloqueo</button></div><label for="lockTimeout">Bloqueo automático</label><select id="lockTimeout"><option value="0">Al salir o cambiar de aplicación</option><option value="1">Después de 1 minuto</option><option value="5">Después de 5 minutos</option><option value="15">Después de 15 minutos</option></select><p class="muted" id="securityStatus">Bloqueo desactivado en este dispositivo.</p></div>
   <div class="card"><h2>Apariencia</h2><p>Selecciona el tema de la aplicación.</p><div class="actions"><button class="secondary" id="lightTheme">Tema claro</button><button class="secondary" id="darkTheme">Tema oscuro</button></div></div>
-  <div class="card"><h2>Informes</h2><p class="muted">Exporta los movimientos y saldos de tu propia contabilidad.</p><div class="actions"><button class="secondary" id="exportCsv">Exportar Excel (CSV)</button><button class="secondary" id="printReport">Imprimir / Guardar PDF</button></div></div>
+  <div class="card"><h2>Informes</h2><p class="muted">Exporta los movimientos y saldos de tu propia contabilidad.</p><div class="actions"><button class="secondary" id="exportXlsx">Descargar Excel (.xlsx)</button><button class="secondary" id="exportCsv">Descargar CSV</button><button class="secondary" id="printReport">Imprimir / Guardar PDF</button></div></div>
  </section>
  <section id="debts" class="tab hidden">
   <div class="card"><h2>Registrar deuda o dinero por cobrar</h2><form id="debtForm">
@@ -131,6 +136,7 @@ body.dark hr{border-color:#285052}
 <footer>Miappcontable · Datos alojados en tu proyecto Supabase.</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin="anonymous"></script>
 <script type="module">
 import * as off from './offline.js';
 
@@ -155,7 +161,37 @@ function showApp(){hide('setup');hide('login');$('app').classList.remove('hidden
 const tokenKey=()=>'sb-'+new URL(config().url).hostname.split('.')[0]+'-auth-token';
 const remembered=()=>{try{return JSON.parse(localStorage.getItem('mc_user'))}catch{return null}};
 function setUser(u){user={id:u.id,email:u.email};localStorage.setItem('mc_user',JSON.stringify(user))}
-async function enter(u){setUser(u);await loadData();showApp();syncNow()}
+async function enter(u){setUser(u);await loadData();if(await deviceLockEnabled(u.id)){showApp();lockApp();return}showApp();syncNow()}
+const lockKey=uid=>`mc_device_lock_${uid}`;
+const lockPrefs=uid=>{try{return JSON.parse(localStorage.getItem(lockKey(uid))||'null')}catch{return null}};
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const fromB64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function deviceLockEnabled(uid){return !!lockPrefs(uid)?.credentialId}
+function lockApp(){if(!user)return;$('deviceLock').classList.remove('hidden');$('app').classList.add('hidden');$('unlockDevice').disabled=false;$('lockMsg').textContent='';}
+function unlockApp(){ $('deviceLock').classList.add('hidden'); if(user){showApp();syncNow();resetLockTimer()} }
+async function registerDeviceLock(){
+ if(!user)return;
+ if(!window.isSecureContext||!navigator.credentials||!window.PublicKeyCredential){return notice('Este navegador no admite autenticación segura del dispositivo. Usa la app en HTTPS y un navegador compatible.',true)}
+ try{
+  const challenge=crypto.getRandomValues(new Uint8Array(32)),uid=crypto.getRandomValues(new Uint8Array(16));
+  const cred=await navigator.credentials.create({publicKey:{challenge,rp:{name:'Miappcontable',id:location.hostname},user:{id:uid,name:user.email,displayName:user.email},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'preferred',userVerification:'required'},timeout:60000,attestation:'none'}});
+  if(!cred)throw new Error('No se completó el registro en el dispositivo.');
+  localStorage.setItem(lockKey(user.id),JSON.stringify({credentialId:b64u(cred.rawId),createdAt:Date.now()}));
+  updateSecurityStatus();notice('Bloqueo del dispositivo activado.');
+ }catch(e){notice(e.name==='NotAllowedError'?'Se canceló la autenticación o el dispositivo no permitió registrarla.':'No se pudo activar: '+e.message,true)}
+}
+async function unlockWithDevice(){
+ if(!user)return;const pref=lockPrefs(user.id);if(!pref?.credentialId)return unlockApp();
+ $('unlockDevice').disabled=true;$('lockMsg').textContent='Esperando la confirmación del dispositivo…';
+ try{
+  const assertion=await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rpId:location.hostname,allowCredentials:[{type:'public-key',id:fromB64u(pref.credentialId)}],userVerification:'required',timeout:60000}});
+  if(!assertion)throw new Error('No se recibió confirmación.');
+  unlockApp();
+ }catch(e){$('lockMsg').textContent=e.name==='NotAllowedError'?'No se pudo verificar. Inténtalo nuevamente.':e.message;$('unlockDevice').disabled=false}
+}
+let lockTimer=null,lastActivity=Date.now();
+function resetLockTimer(){if(!user||!lockPrefs(user.id)?.credentialId)return;lastActivity=Date.now();clearTimeout(lockTimer);const mins=Number($('lockTimeout')?.value||lockPrefs(user.id).timeout||1);if(mins===0)return;lockTimer=setTimeout(()=>{if(user&& !document.hidden)lockApp()},mins*60000)}
+function updateSecurityStatus(){if(!user)return;const enabled=!!lockPrefs(user.id)?.credentialId;$('securityStatus').textContent=enabled?'Bloqueo del dispositivo activado en este teléfono o navegador.':'Bloqueo desactivado en este dispositivo.';$('lockTimeout').value=String(lockPrefs(user.id)?.timeout??1)}
 let listening=false;
 async function connect(){
  const c=config();if(!c.url||!c.key){showSetup();return}
@@ -330,6 +366,13 @@ $('date').value=today();$('debtDate').value=today();syncMoveForm();
 function applyTheme(theme){document.body.classList.toggle('dark',theme==='dark');localStorage.setItem('mc_theme',theme);const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=theme==='dark'?'#062e30':'#173b32'}
 applyTheme(localStorage.getItem('mc_theme')||'light');
 $('lightTheme').onclick=()=>applyTheme('light');$('darkTheme').onclick=()=>applyTheme('dark');
+$('enableDeviceLock').onclick=registerDeviceLock;
+$('disableDeviceLock').onclick=()=>{if(!user)return;localStorage.removeItem(lockKey(user.id));clearTimeout(lockTimer);updateSecurityStatus();notice('Bloqueo desactivado en este dispositivo.')};
+$('lockTimeout').onchange=()=>{if(!user)return;const p=lockPrefs(user.id)||{};p.timeout=Number($('lockTimeout').value);localStorage.setItem(lockKey(user.id),JSON.stringify(p));resetLockTimer()};
+$('unlockDevice').onclick=unlockWithDevice;
+$('lockLogout').onclick=async()=>{if(supabase)await supabase.auth.signOut({scope:'local'}).catch(()=>{});localStorage.removeItem('mc_user');user=null;location.reload()};
+['pointerdown','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{if(!$('deviceLock').classList.contains('hidden'))return;resetLockTimer()},{passive:true}));
+document.addEventListener('visibilitychange',()=>{if(!user||!lockPrefs(user.id)?.credentialId)return;if(document.hidden){if(Number($('lockTimeout')?.value||1)===0)lockApp();else resetLockTimer()}else if(Date.now()-lastActivity>=Number($('lockTimeout')?.value||1)*60000)lockApp()});
 async function saveLedgerName(){
  const name=$('ledgerName').value.trim();if(!name)return notice('Escribe un nombre para tu contabilidad.',true);
  const {error}=await supabase.auth.updateUser({data:{ledger_name:name}});
@@ -341,6 +384,40 @@ async function loadLedgerName(){
  const {data,error}=await supabase.auth.getUser();if(error||!data.user)return;
  const name=data.user.user_metadata?.ledger_name||'Miappcontable';$('ledgerName').value=name;$('appTitle').textContent=name;document.title=name;
 }
+const movementRows=()=>moves.map(m=>({
+ 'Fecha':m.occurred_on||'', 'Tipo':kind(m.movement_type), 'Concepto':m.concept||'',
+ 'Cuenta':accounts.find(a=>a.id===m.account_id)?.name||'',
+ 'Cuenta destino':accounts.find(a=>a.id===m.destination_account_id)?.name||'',
+ 'Valor (COP)':Number(m.amount)||0, 'Observaciones':m.notes||''
+}));
+const accountRows=()=>accounts.map(a=>({
+ 'Cuenta':a.name||'', 'Tipo':a.account_type||'', 'Saldo inicial (COP)':Number(a.opening_balance)||0,
+ 'Saldo actual (COP)':Number(balances.find(b=>b.account_id===a.id)?.balance??a.opening_balance)||0
+}));
+const debtRows=()=>debtBalances.map(d=>({
+ 'Tipo':d.debt_type==='receivable'?'Por cobrar':'Por pagar', 'Persona o entidad':d.counterparty||'',
+ 'Concepto':d.concept||'', 'Valor inicial (COP)':Number(d.original_amount)||0,
+ 'Abonado (COP)':Number(d.total_paid)||0, 'Saldo pendiente (COP)':Number(d.outstanding_balance)||0
+}));
+const paymentRows=()=>payments.map(p=>({
+ 'Fecha':p.payment_date||'', 'Deuda':debtBalances.find(d=>d.debt_id===p.debt_id)?.concept||'',
+ 'Persona o entidad':debtBalances.find(d=>d.debt_id===p.debt_id)?.counterparty||'',
+ 'Cuenta':accounts.find(a=>a.id===p.account_id)?.name||'', 'Abono (COP)':Number(p.amount)||0
+}));
+$('exportXlsx').onclick=()=>{
+ if(!window.XLSX)return notice('No se pudo cargar el módulo de Excel. Conéctate a internet y vuelve a intentarlo; también puedes descargar CSV.',true);
+ try{
+  const wb=XLSX.utils.book_new();
+  const addSheet=(name,rows,headers)=>{const ws=XLSX.utils.json_to_sheet(rows,{header:headers});ws['!cols']=headers.map(h=>({wch:Math.min(34,Math.max(14,h.length+3))}));XLSX.utils.book_append_sheet(wb,ws,name)};
+  addSheet('Movimientos',movementRows(),['Fecha','Tipo','Concepto','Cuenta','Cuenta destino','Valor (COP)','Observaciones']);
+  addSheet('Cuentas',accountRows(),['Cuenta','Tipo','Saldo inicial (COP)','Saldo actual (COP)']);
+  addSheet('Deudas',debtRows(),['Tipo','Persona o entidad','Concepto','Valor inicial (COP)','Abonado (COP)','Saldo pendiente (COP)']);
+  addSheet('Abonos',paymentRows(),['Fecha','Deuda','Persona o entidad','Cuenta','Abono (COP)']);
+  const safeName=(document.title||'Miappcontable').replace(/[\\/:*?"<>|]/g,'_').slice(0,40);
+  XLSX.writeFile(wb,`${safeName}-respaldo.xlsx`);
+  notice('Archivo Excel generado con hojas de movimientos, cuentas, deudas y abonos.');
+ }catch(e){notice('No se pudo generar el Excel: '+e.message,true)}
+};
 const csvCell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
 $('exportCsv').onclick=()=>{
  const rows=[['Fecha','Tipo','Concepto','Cuenta','Cuenta destino','Valor','Observaciones'],...moves.map(m=>[m.occurred_on,kind(m.movement_type),m.concept,accounts.find(a=>a.id===m.account_id)?.name||'',accounts.find(a=>a.id===m.destination_account_id)?.name||'',m.amount,m.notes||''])];
@@ -363,7 +440,7 @@ window.deleteRecord=async(table,id)=>{
  try{await off.enqueue({userId:user.id,table,id,kind:'delete',row});await loadData();syncNow();notice(`Se solicitó eliminar el ${label}.`)}catch(e){notice('No se pudo programar la eliminación: '+e.message,true)}
 };
 const originalEnter=enter;
-enter=async u=>{await originalEnter(u);await loadLedgerName()};
+enter=async u=>{await originalEnter(u);await loadLedgerName();updateSecurityStatus()};
 connect();
 </script>
 </body></html>
