@@ -47,3 +47,10 @@ ACTUALIZACIÓN: BLOQUEO DEL DISPOSITIVO
 - Requiere HTTPS y navegador compatible con WebAuthn y autenticador de plataforma. Si no está disponible, el inicio de sesión habitual de Supabase sigue funcionando.
 - Este bloqueo es una barrera local de privacidad de la interfaz; no sustituye la autenticación de Supabase ni el control de acceso RLS de la base de datos.
 \n\nACTUALIZACIÓN: EXPORTACIÓN EXCEL NATIVO (.XLSX)\n- Se agregó descarga de un libro .xlsx con hojas Movimientos, Cuentas, Deudas y Abonos.\n- Se conserva la descarga CSV como alternativa.\n- La biblioteca SheetJS se carga desde jsDelivr y el service worker intenta guardarla en caché. La primera carga requiere conexión a internet; si el módulo no está disponible, se puede usar CSV.\n- No modifica datos ni tablas de Supabase.\n- Para publicar esta actualización, reemplaza index.html y sw.js en GitHub Pages y confirma los cambios.\n
+
+ACTUALIZACIÓN: SESIÓN PERSISTENTE
+- Supabase Auth queda configurado explícitamente para conservar la sesión en el almacenamiento local, renovar tokens automáticamente y detectar retornos de autenticación.
+- Al abrir la aplicación, se consulta la sesión real de Supabase. Si existe, se entra directamente; si no existe, se muestra la pantalla de acceso/registro.
+- Se elimina el acceso basado únicamente en el usuario recordado localmente, para no mostrar la contabilidad sin una sesión válida de Supabase.
+- Se incrementa la versión de caché del service worker para que GitHub Pages descargue los archivos actualizados.
+- Archivos modificados: index.html y sw.js. No se modifican offline.js, tablas ni registros de Supabase.

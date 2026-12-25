@@ -159,7 +159,6 @@ function showSetup(){hide('login');hide('app');$('setup').classList.remove('hidd
 function showLogin(){hide('setup');hide('app');$('login').classList.remove('hidden')}
 function showApp(){hide('setup');hide('login');$('app').classList.remove('hidden')}
 const tokenKey=()=>'sb-'+new URL(config().url).hostname.split('.')[0]+'-auth-token';
-const remembered=()=>{try{return JSON.parse(localStorage.getItem('mc_user'))}catch{return null}};
 function setUser(u){user={id:u.id,email:u.email};localStorage.setItem('mc_user',JSON.stringify(user))}
 async function enter(u){setUser(u);await loadData();if(await deviceLockEnabled(u.id)){showApp();lockApp();return}showApp();syncNow()}
 const lockKey=uid=>`mc_device_lock_${uid}`;
@@ -197,16 +196,19 @@ async function connect(){
  const c=config();if(!c.url||!c.key){showSetup();return}
  if(!window.supabase){showSetup();msg('setupMsg','No se pudo cargar la app. Ábrela una vez con internet.',true);return}
  try{
-  supabase=window.supabase.createClient(c.url,c.key,{global:{fetch:(u,o)=>fetch(u,{...o,signal:AbortSignal.timeout(20000)})}});
+  supabase=window.supabase.createClient(c.url,c.key,{
+   auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage},
+   global:{fetch:(u,o)=>fetch(u,{...o,signal:AbortSignal.timeout(20000)})}
+  });
   if(!listening){listening=true;supabase.auth.onAuthStateChange((event,session)=>queueMicrotask(()=>{
    if(event==='SIGNED_OUT'){user=null;localStorage.removeItem('mc_user');showLogin();renderStatus()}
    else if(session&&(event==='SIGNED_IN'||event==='TOKEN_REFRESHED'))enter(session.user);
   }))}
-  // Abrir con los datos locales sin esperar a la red
-  const known=remembered();
-  if(known&&localStorage.getItem(tokenKey())){await enter(known);return}
+  // La sesión de Supabase se conserva en localStorage y se valida al abrir.
+  // Nunca se debe entrar usando solamente el usuario recordado en caché.
   const {data:{session},error}=await supabase.auth.getSession();if(error)throw error;
-  if(session)await enter(session.user);else showLogin();
+  if(session?.user)await enter(session.user);
+  else{localStorage.removeItem('mc_user');showLogin();}
  }catch(e){showLogin();msg('loginMsg','No se pudo conectar: '+e.message,true)}
 }
 $('saveConfig').onclick=async()=>{
