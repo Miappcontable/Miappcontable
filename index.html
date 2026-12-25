@@ -22,7 +22,38 @@ form .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.actions{display:f
 #syncBar{text-align:center;padding:9px 12px;font-size:13px;font-weight:700;background:#e4f2e9;color:#1d5c3c}#syncBar.pending{background:#fff3d6;color:#7a4b06}#syncBar.bad{background:#fff0ee;color:#9d3029}
 footer{text-align:center;color:#78847d;font-size:11px;padding:12px}
 @media(max-width:460px){form .grid{grid-template-columns:1fr}.balance{font-size:27px}}
-body.dark{background:#101815;color:#e5eee8}body.dark header{background:#0d2921}body.dark .card{background:#18231e;border-color:#2c3b33;box-shadow:none}body.dark .stat{background:#223129}body.dark .muted{color:#a8b7ad}body.dark nav button,body.dark input,body.dark select,body.dark textarea{background:#1d2b24;color:#e5eee8;border-color:#405349}body.dark nav button{color:#d8e7de}body.dark nav button.active{background:#287451;color:white}body.dark .secondary{background:#26382e;color:#e0eee5;border-color:#405349}body.dark .row{border-color:#2c3b33}body.dark .tag{background:#294335;color:#d4e9da}body.dark .notice{background:#243b2d;color:#d7f0df}body.dark .error{background:#482b28;color:#ffd9d4}body.dark footer{color:#9aaba0}
+/* Tema oscuro: Verde petróleo, con superficies y estados claramente diferenciados */
+body.dark{background:#071b1d;color:#f0fbfa;color-scheme:dark}
+body.dark header{background:#062e30;border-bottom:1px solid #126568}
+body.dark header p{color:#b8d9d7}
+body.dark .card{background:#102b2d;border:1px solid #245052;box-shadow:0 5px 18px #0005}
+body.dark h2{color:#f4ffff}
+body.dark .balance{color:#ffffff}
+body.dark .stat{background:#174044;border:1px solid #286267;color:#f2ffff}
+body.dark .muted{color:#b8d0d0}
+body.dark nav button{background:#153638;color:#e7f7f6;border:1px solid #386467}
+body.dark nav button.active{background:#00a99d;color:#031f20;border-color:#45e0d2;box-shadow:0 0 0 2px #00a99d33}
+body.dark .primary{background:#00a99d;color:#032526;border:1px solid #48e0d3}
+body.dark .secondary{background:#1b4143;color:#efffff;border:1px solid #477477}
+body.dark .danger{background:#512c32;color:#ffe9ec;border:1px solid #a95763}
+body.dark input,body.dark select,body.dark textarea{background:#092426;color:#f3ffff;border:1px solid #477477}
+body.dark input::placeholder,body.dark textarea::placeholder{color:#9bb9b9;opacity:1}
+body.dark input:focus,body.dark select:focus,body.dark textarea:focus,body.dark button:focus-visible{outline:2px solid #4ce0d3;outline-offset:2px}
+body.dark label{color:#d8eeee}
+body.dark .row{border-color:#285052}
+body.dark .positive{color:#55e69a}
+body.dark .negative{color:#ff8585}
+body.dark .empty{color:#b5cece}
+body.dark .tag{background:#205356;color:#e0ffff;border:1px solid #39777a}
+body.dark .notice{background:#174b40;color:#d9fff0;border:1px solid #32836b}
+body.dark .error{background:#512c32;color:#ffe5e8;border:1px solid #a95763}
+body.dark #syncBar{background:#174b40;color:#d9fff0}
+body.dark #syncBar.pending{background:#55431e;color:#fff0bf}
+body.dark #syncBar.bad{background:#512c32;color:#ffe5e8}
+body.dark footer{color:#a9c4c4}
+body.dark a{color:#63e3d8}
+body.dark hr{border-color:#285052}
+
 </style>
 </head>
 <body>
@@ -296,7 +327,7 @@ setInterval(()=>{if(!document.hidden&&ops.some(o=>o.status==='pending'))syncNow(
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 $('date').value=today();$('debtDate').value=today();syncMoveForm();
 // Ajustes, exportaciones y eliminaciones protegidas
-function applyTheme(theme){document.body.classList.toggle('dark',theme==='dark');localStorage.setItem('mc_theme',theme)}
+function applyTheme(theme){document.body.classList.toggle('dark',theme==='dark');localStorage.setItem('mc_theme',theme);const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=theme==='dark'?'#062e30':'#173b32'}
 applyTheme(localStorage.getItem('mc_theme')||'light');
 $('lightTheme').onclick=()=>applyTheme('light');$('darkTheme').onclick=()=>applyTheme('dark');
 async function saveLedgerName(){

@@ -1,4 +1,4 @@
-const VERSION='mc-v2';
+const VERSION='mc-v3-petroleo';
 const LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
 const FILES=['./','index.html','offline.js','manifest.webmanifest','icon-192.png','icon-512.png',LIB];
 self.addEventListener('install',e=>e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'}))))));
