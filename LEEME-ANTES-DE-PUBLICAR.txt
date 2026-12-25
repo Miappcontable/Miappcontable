@@ -54,3 +54,7 @@ ACTUALIZACIÓN: SESIÓN PERSISTENTE
 - Se elimina el acceso basado únicamente en el usuario recordado localmente, para no mostrar la contabilidad sin una sesión válida de Supabase.
 - Se incrementa la versión de caché del service worker para que GitHub Pages descargue los archivos actualizados.
 - Archivos modificados: index.html y sw.js. No se modifican offline.js, tablas ni registros de Supabase.
+
+
+ACTUALIZACION: CONFIGURACION DE SUPABASE INCORPORADA
+La URL del proyecto y la clave Publishable están incorporadas en index.html. Los usuarios finales no deben introducir ni conocer estas credenciales. La clave sb_publishable_ es una clave pública de cliente; nunca sustituirla por una clave secreta service_role. Si se borran los datos del navegador, el usuario solo tendrá que volver a iniciar sesión o registrarse.

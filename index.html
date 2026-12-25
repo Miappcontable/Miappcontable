@@ -64,12 +64,10 @@ body.dark hr{border-color:#285052}
 <div id="syncBar" class="hidden" role="status"></div>
 <section id="deviceLock" class="hidden" aria-modal="true" role="dialog" aria-labelledby="lockTitle"><div class="lockbox"><div class="lockicon">🔐</div><h2 id="lockTitle">Miappcontable está bloqueada</h2><p class="muted">Confirma tu identidad con la seguridad de este dispositivo para continuar.</p><button class="primary" id="unlockDevice">Desbloquear con mi dispositivo</button><p id="lockMsg" class="muted" aria-live="polite"></p><button class="secondary" id="lockLogout">Cerrar sesión</button></div></section>
 <main>
-<section id="setup" class="card hidden">
- <h2>Conectar con Supabase</h2>
- <p class="muted">Esta configuración se guarda en este navegador. Usa solamente la dirección del proyecto y la clave Publishable; nunca una Secret key.</p>
- <label>Project URL</label><input id="projectUrl" type="url" value="https://rgcphzmvrdjlhndykdxt.supabase.co" placeholder="https://tu-proyecto.supabase.co">
- <label>Publishable key</label><input id="publishableKey" type="password" autocomplete="off" placeholder="Pega aquí sb_publishable_...">
- <button class="primary" id="saveConfig">Guardar conexión</button>
+<section id="setup" class="card hidden" aria-live="polite">
+ <h2>No se pudo conectar</h2>
+ <p class="muted">Miappcontable no pudo cargar su configuración de conexión. Comprueba tu conexión a internet e inténtalo nuevamente. No necesitas introducir claves ni configurar Supabase.</p>
+ <button class="primary" id="retryConnection">Reintentar conexión</button>
  <div id="setupMsg" class="notice hidden"></div>
 </section>
 
@@ -154,7 +152,10 @@ window.showTab=showTab;
 window.setMoveType=t=>{$('moveType').value=t;syncMoveForm()};
 function syncMoveForm(){const t=$('moveType').value;$('toWrap').classList.toggle('hidden',t!=='transfer');$('fromWrap').querySelector('label').textContent=t==='transfer'?'Cuenta de origen':'Cuenta';}
 $('moveType').addEventListener('change',syncMoveForm);
-function config(){return {url:localStorage.getItem('mc_supabase_url'),key:localStorage.getItem('mc_supabase_key')}}
+// Configuración pública de conexión incorporada por el desarrollador. Nunca incluir aquí una service_role/secret key.
+const SUPABASE_URL='https://rgcphzmvrdjlhndykdxt.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_Hef0ASpTwarHD-vDG2qtHA_TswMrJmb';
+function config(){return {url:SUPABASE_URL,key:SUPABASE_PUBLISHABLE_KEY}}
 function showSetup(){hide('login');hide('app');$('setup').classList.remove('hidden')}
 function showLogin(){hide('setup');hide('app');$('login').classList.remove('hidden')}
 function showApp(){hide('setup');hide('login');$('app').classList.remove('hidden')}
@@ -194,7 +195,7 @@ function updateSecurityStatus(){if(!user)return;const enabled=!!lockPrefs(user.i
 let listening=false;
 async function connect(){
  const c=config();if(!c.url||!c.key){showSetup();return}
- if(!window.supabase){showSetup();msg('setupMsg','No se pudo cargar la app. Ábrela una vez con internet.',true);return}
+ if(!window.supabase){showSetup();msg('setupMsg','No se pudo cargar el servicio de autenticación. Comprueba internet y pulsa Reintentar.',true);return}
  try{
   supabase=window.supabase.createClient(c.url,c.key,{
    auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage},
@@ -211,11 +212,7 @@ async function connect(){
   else{localStorage.removeItem('mc_user');showLogin();}
  }catch(e){showLogin();msg('loginMsg','No se pudo conectar: '+e.message,true)}
 }
-$('saveConfig').onclick=async()=>{
- const url=$('projectUrl').value.trim().replace(/\/$/,''),key=$('publishableKey').value.trim();
- if(!url.startsWith('https://')||!key.startsWith('sb_publishable_')){msg('setupMsg','Revisa la dirección y pega la clave que comienza por sb_publishable_.',true);return}
- localStorage.setItem('mc_supabase_url',url);localStorage.setItem('mc_supabase_key',key);$('publishableKey').value='';await connect();
-};
+$('retryConnection').onclick=()=>connect();
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();const {error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
  if(error)msg('loginMsg',error.message,true);else{hide('loginMsg');await enter((await supabase.auth.getSession()).data.session.user)}
