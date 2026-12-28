@@ -198,6 +198,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     $('assistantRate')?.addEventListener('input', () => { prefs.rate = Number($('assistantRate').value); });
     $('assistantVolume')?.addEventListener('input', () => { prefs.volume = Number($('assistantVolume').value); });
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden && conversationActive) { stopConversation(); window.speechSynthesis?.cancel(); }
       if (document.hidden && wakeEnabled) { try { recognition?.stop(); } catch {} setStatus('La escucha se pausó en segundo plano. Regresa a la aplicación para reanudarla.'); }
       else if (!document.hidden && wakeEnabled && recognition) { try { recognition.start(); setStatus('Escuchando en primer plano. Di «' + prefs.wakeWord + '».'); } catch {} }
     });
