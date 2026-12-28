@@ -523,7 +523,14 @@ window.mcAssistantExecuteAction=async action=>{
   if(entity==='movement'){
    if(!['income','expense','transfer'].includes(clean.movement_type)||!String(clean.concept||'').trim()||!(Number(clean.amount)>0)||!accounts.some(a=>a.id===clean.account_id))throw new Error('Faltan datos válidos del movimiento.');
    if(clean.movement_type==='transfer'&&(!accounts.some(a=>a.id===clean.destination_account_id)||clean.account_id===clean.destination_account_id))throw new Error('La transferencia necesita dos cuentas diferentes.');
-   await save(table,newRow({...clean,amount:Number(clean.amount),occurred_on:clean.occurred_on||today(),notes:clean.notes||null}));
+   const row=newRow({...clean,amount:Number(clean.amount),occurred_on:clean.occurred_on||today(),notes:clean.notes||null});
+   await save(table,row);
+   const syncResult=await syncNow();
+   await loadData();
+   if(!moves.some(m=>m.id===row.id))throw new Error('No pude verificar el movimiento en la lista de la aplicación.');
+   if(ops.some(o=>o.id===row.id))return 'El movimiento quedó guardado en este dispositivo, pero aún no se confirmó en la nube. Revisa el estado de sincronización.';
+   if(syncResult&&!syncResult.ok)return 'El movimiento quedó guardado en este dispositivo, pero no se pudo sincronizar: '+syncResult.message;
+   return 'Movimiento registrado y sincronizado correctamente.';
   }else if(entity==='account'){
    if(!String(clean.name||'').trim())throw new Error('Falta el nombre de la cuenta.');
    if(!['digital_wallet','bank','cash','other'].includes(clean.account_type))clean.account_type='other';
