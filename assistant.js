@@ -268,7 +268,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         if (awaitingMoreChoice) {
           awaitingMoreChoice = false;
           clearTimeout(postAnswerTimer);
-          if (/^(sí|si|claro|por supuesto|afirmativo)[.! ]*$/i.test(t)) { startConversationListening(); return; }
+          if (/^(sí|si|claro|por supuesto|afirmativo)[.! ]*$/i.test(t)) { setTimeout(startConversationListening, 300); return; }
           if (/^(no|no[, ]+gracias|muchas gracias|no gracias|hasta luego|adiós|adios|eso es todo)[.! ]*$/i.test(t)) {
             stopConversation();
             speak('Hasta luego.', () => setStatus('Conversación finalizada. El micrófono está desactivado.'));
