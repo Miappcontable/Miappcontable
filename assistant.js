@@ -28,10 +28,28 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     const monthMoves = moves.filter(m => String(m.occurred_on || '').startsWith(month));
     const income = monthMoves.filter(m => m.movement_type === 'income').reduce((s,m)=>s+Number(m.amount||0),0);
     const expense = monthMoves.filter(m => m.movement_type === 'expense').reduce((s,m)=>s+Number(m.amount||0),0);
+    const monthly = new Map();
+    for (const m of moves) {
+      const key = String(m.occurred_on || '').slice(0,7);
+      if (!/^\\d{4}-\\d{2}$/.test(key)) continue;
+      const row = monthly.get(key) || { mes:key, ingresos_cop:0, gastos_cop:0, transferencias_cop:0 };
+      if (m.movement_type === 'income') row.ingresos_cop += Number(m.amount)||0;
+      else if (m.movement_type === 'expense') row.gastos_cop += Number(m.amount)||0;
+      else if (m.movement_type === 'transfer') row.transferencias_cop += Number(m.amount)||0;
+      monthly.set(key,row);
+    }
+    const byConcept = (type) => {
+      const grouped = new Map();
+      for (const m of monthMoves.filter(x=>x.movement_type===type)) {
+        const key = String(m.concept||'Sin concepto');
+        grouped.set(key,(grouped.get(key)||0)+(Number(m.amount)||0));
+      }
+      return [...grouped].map(([concepto,total_cop])=>({concepto,total_cop})).sort((a,b)=>b.total_cop-a.total_cop).slice(0,25);
+    };
     const accountRows = accounts.map(a => ({ cuenta: a.name, tipo: a.account_type, saldo_cop: (balances.get(a.id) || 0) / 100 }));
-    const recent = [...moves].sort((a,b)=>String(b.occurred_on||'').localeCompare(String(a.occurred_on||''))).slice(0,80).map(m=>({ fecha:m.occurred_on, tipo:m.movement_type, concepto:m.concept, valor_cop:Number(m.amount)||0, cuenta:accounts.find(a=>a.id===m.account_id)?.name||'', cuenta_destino:accounts.find(a=>a.id===m.destination_account_id)?.name||'', observaciones:m.notes||'' }));
+    const recent = [...moves].sort((a,b)=>String(b.occurred_on||'').localeCompare(String(a.occurred_on||''))).slice(0,40).map(m=>({ fecha:m.occurred_on, tipo:m.movement_type, concepto:m.concept, valor_cop:Number(m.amount)||0, cuenta:accounts.find(a=>a.id===m.account_id)?.name||'', cuenta_destino:accounts.find(a=>a.id===m.destination_account_id)?.name||'', observaciones:m.notes||'' }));
     const pending = moves.filter(m => m._state).length + accounts.filter(a => a._state).length + debts.filter(d => d._state).length;
-    return { contabilidad: getLedgerName?.() || 'Miappcontable', moneda:'COP', fecha_consulta:new Date().toLocaleDateString('es-CO'), saldo_total_cop:accountRows.reduce((s,a)=>s+a.saldo_cop,0), ingresos_mes_cop:income, gastos_mes_cop:expense, resultado_mes_cop:income-expense, cuentas:accountRows, deudas:debtRows, movimientos_recientes:recent, registros_pendientes_de_sincronizar:pending };
+    return { contabilidad:getLedgerName?.()||'Miappcontable', moneda:'COP', fecha_consulta:new Date().toLocaleDateString('es-CO'), saldo_total_cop:accountRows.reduce((s,a)=>s+a.saldo_cop,0), ingresos_mes_cop:income, gastos_mes_cop:expense, resultado_mes_cop:income-expense, resumen_mensual:[...monthly.values()].sort((a,b)=>a.mes.localeCompare(b.mes)), gastos_por_concepto_mes:byConcept('expense'), ingresos_por_concepto_mes:byConcept('income'), cuentas:accountRows, deudas:debtRows, cantidad_total_movimientos:moves.length, movimientos_recientes:recent, registros_pendientes_de_sincronizar:pending };
   }
   function selectedVoice() { return voices.find(v => v.name + '|' + v.lang === prefs.voice) || voices.find(v => /^es(-|_)/i.test(v.lang)) || null; }
   function speak(text) {
