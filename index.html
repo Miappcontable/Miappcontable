@@ -57,6 +57,28 @@ body.dark hr{border-color:#285052}
 #deviceLock .lockbox{width:min(100%,390px);background:#102b2d;border:1px solid #39777a;border-radius:20px;padding:24px;text-align:center;box-shadow:0 18px 60px #0009}
 #deviceLock .lockicon{font-size:42px;margin-bottom:10px}
 
+ 
+/* Asistente conversacional */
+.assistant-shell{display:grid;gap:12px}
+.assistant-messages{display:flex;flex-direction:column;gap:9px;max-height:360px;overflow:auto;padding:10px;background:#f4f8f5;border:1px solid #e0e9e3;border-radius:12px}
+.assistant-message{max-width:92%;padding:10px 12px;border-radius:12px;line-height:1.45;font-size:14px;overflow-wrap:anywhere}
+.assistant-message b{display:block;font-size:11px;margin-bottom:4px;opacity:.75}
+.assistant-message.bot{align-self:flex-start;background:#e6f1ea;color:#183b2d}
+.assistant-message.user{align-self:flex-end;background:#176b4b;color:white}
+.assistant-compose{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.assistant-compose input{margin:0}
+.assistant-controls{display:flex;gap:8px;flex-wrap:wrap}
+.assistant-settings{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.assistant-settings>div{min-width:0}
+.assistant-settings input,.assistant-settings select{margin-bottom:4px}
+.assistant-status{font-size:12px;color:#587166;min-height:18px}
+.assistant-hint{font-size:12px;line-height:1.45;color:#68766e}
+body.dark .assistant-messages{background:#092426;border-color:#285052}
+body.dark .assistant-message.bot{background:#174044;color:#f0ffff}
+body.dark .assistant-message.user{background:#007e75;color:#fff}
+body.dark .assistant-status,body.dark .assistant-hint{color:#b8d0d0}
+@media(max-width:460px){.assistant-settings{grid-template-columns:1fr}.assistant-compose{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -95,11 +117,37 @@ body.dark hr{border-color:#285052}
  </section>
  <div id="issues"></div>
  <nav id="nav">
-  <button class="active" data-tab="home">Resumen</button><button data-tab="moves">Movimientos</button><button data-tab="accounts">Cuentas</button><button data-tab="debts">Deudas</button><button data-tab="balance">Patrimonio</button><button data-tab="settings">Ajustes</button>
+  <button class="active" data-tab="home">Resumen</button><button data-tab="assistant">Asistente</button><button data-tab="moves">Movimientos</button><button data-tab="accounts">Cuentas</button><button data-tab="debts">Deudas</button><button data-tab="balance">Patrimonio</button><button data-tab="settings">Ajustes</button>
  </nav>
  <section id="home" class="tab">
   <div class="card"><h2>Acciones rápidas</h2><div class="actions"><button class="primary" onclick="showTab('moves');setMoveType('income')">＋ Ingreso</button><button class="primary" onclick="showTab('moves');setMoveType('expense')">− Gasto</button><button class="secondary" onclick="showTab('moves');setMoveType('transfer')">↔ Transferencia</button></div></div>
   <div class="card"><h2>Mis cuentas</h2><div id="homeAccounts"></div></div><div class="card"><h2>Últimos movimientos</h2><div id="recent"></div></div>
+ </section>
+ <section id="assistant" class="tab hidden">
+  <div class="card assistant-shell">
+   <div><h2 id="assistantHeading">Asistente contable</h2><p class="muted">Conversa sobre tus saldos, ingresos, gastos, movimientos, cuentas y deudas. El asistente utiliza los datos de tu propia sesión.</p></div>
+   <div id="assistantMessages" class="assistant-messages" aria-live="polite" aria-label="Conversación con el asistente"></div>
+   <form id="assistantForm" class="assistant-compose"><input id="assistantInput" autocomplete="off" maxlength="2500" placeholder="Ej. ¿Cuánto gasté este mes?" aria-label="Escribe tu pregunta"><button class="primary" id="assistantSend" type="submit">Enviar</button></form>
+   <div class="assistant-controls">
+    <button class="secondary" id="assistantTalk" type="button">🎙 Hablar</button>
+    <button class="secondary" id="assistantWakeToggle" type="button">Activar escucha «Asistente»</button>
+    <button class="secondary" id="assistantStopVoice" type="button">Detener voz</button>
+   </div>
+   <label><input id="assistantSpeak" type="checkbox" checked style="width:auto;margin:0 6px 0 0"> Leer las respuestas en voz alta</label>
+   <p id="assistantStatus" class="assistant-status" role="status">Puedes escribir una pregunta o activar el micrófono.</p>
+  </div>
+  <div class="card">
+   <h2>Personalizar mi asistente</h2>
+   <div class="assistant-settings">
+    <div><label for="assistantName">Nombre del asistente</label><input id="assistantName" maxlength="32" placeholder="Ej. Luna"></div>
+    <div><label for="assistantWakeWord">Palabra para llamarlo</label><input id="assistantWakeWord" maxlength="32" placeholder="Asistente"></div>
+    <div><label for="assistantVoice">Voz disponible en este teléfono</label><select id="assistantVoice"></select></div>
+    <div><label for="assistantRate">Velocidad de voz</label><input id="assistantRate" type="range" min="0.75" max="1.25" step="0.05" value="1"></div>
+    <div><label for="assistantVolume">Volumen de voz</label><input id="assistantVolume" type="range" min="0.2" max="1" step="0.1" value="1"></div>
+   </div>
+   <div class="assistant-controls"><button class="secondary" id="assistantSpeakTest" type="button">Escuchar prueba</button><button class="primary" id="assistantSavePrefs" type="button">Guardar preferencias</button></div>
+   <p class="assistant-hint">Las voces y sus acentos dependen de las voces instaladas en Android o en el navegador. La escucha por palabra clave requiere permiso de micrófono y funciona mientras Miappcontable permanece abierta en primer plano; el navegador puede pausarla al cambiar de aplicación o bloquear el teléfono.</p>
+  </div>
  </section>
  <section id="moves" class="tab hidden">
   <div class="card"><h2>Registrar movimiento</h2><form id="moveForm">
@@ -137,12 +185,14 @@ body.dark hr{border-color:#285052}
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin="anonymous"></script>
 <script type="module">
 import * as off from './offline.js';
+import { initAssistant } from './assistant.js';
 
 const $=id=>document.getElementById(id);
 const money=n=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(n)||0);
 const today=()=>new Date().toLocaleDateString('en-CA');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let supabase=null, user=null, accounts=[], moves=[], debts=[], payments=[], balances=[], debtBalances=[], ops=[], editing=null, lastError='';
+const assistant=initAssistant({getSupabase:()=>supabase,getUser:()=>user,getData:()=>({accounts,moves,debts,payments}),getLedgerName:()=>$('ledgerName')?.value||'Miappcontable'});
 
 function msg(id,text,error=false){const el=$(id);el.textContent=text;el.classList.remove('hidden','error');if(error)el.classList.add('error')}
 function hide(id){$(id).classList.add('hidden')}
@@ -161,7 +211,7 @@ function showLogin(){hide('setup');hide('app');$('login').classList.remove('hidd
 function showApp(){hide('setup');hide('login');$('app').classList.remove('hidden')}
 const tokenKey=()=>'sb-'+new URL(config().url).hostname.split('.')[0]+'-auth-token';
 function setUser(u){user={id:u.id,email:u.email};localStorage.setItem('mc_user',JSON.stringify(user))}
-async function enter(u){setUser(u);await loadData();if(await deviceLockEnabled(u.id)){showApp();lockApp();return}showApp();syncNow()}
+async function enter(u){setUser(u);await loadData();await assistant.onUserChanged();if(await deviceLockEnabled(u.id)){showApp();lockApp();return}showApp();syncNow()}
 const lockKey=uid=>`mc_device_lock_${uid}`;
 const lockPrefs=uid=>{try{return JSON.parse(localStorage.getItem(lockKey(uid))||'null')}catch{return null}};
 const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
