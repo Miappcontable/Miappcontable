@@ -8,6 +8,9 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
   const historyKey = () => storageKey() + '_conversation';
+  const pendingActionKey = () => historyKey() + '_pending_action';
+  let pendingActionClarification = false;
+  try { pendingActionClarification = localStorage.getItem(pendingActionKey()) === '1'; } catch {}
   const persistHistory = () => { try { localStorage.setItem(historyKey(), JSON.stringify(history.slice(-10))); } catch {} };
   const restoreHistory = () => { try { const saved = JSON.parse(localStorage.getItem(historyKey()) || '[]'); return Array.isArray(saved) ? saved.filter(x => x && (x.role === 'user' || x.role === 'assistant') && typeof x.content === 'string').slice(-10) : []; } catch { return []; } };
   const setStatus = text => { const el = $('assistantStatus'); if (el) el.textContent = text; };
@@ -172,22 +175,27 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
   async function sendMessage(raw, fromVoice = false) {
     const message = String(raw || '').trim(); if (!message || busy) return;
+    const continuingAction = pendingActionClarification;
     const sb = getSupabase(), user = getUser(); if (!sb || !user) { setStatus('Inicia sesión para consultar tu contabilidad.'); return; }
     history.push({ role:'user', content:message }); history = history.slice(-10); persistHistory(); addMessage('user', message); if ($('assistantInput')) $('assistantInput').value = '';
     setBusy(true); setStatus('Analizando tu contabilidad…');
     try {
-      const actionIntent = /\b(registra|registrar|registro|registros|anota|anotar|crea|crear|agrega|agregar|añade|añadir|anadir|elimina|eliminar|borra|borrar|quita|quitar|modifica|modificar|edita|editar|actualiza|actualizar|cambia|cambiar|corrige|corregir|abono|abona|abonar|paga|pagar)\b/i.test(message);
+      const actionIntent = continuingAction || /\b(registra|registrar|registro|registros|anota|anotar|crea|crear|agrega|agregar|añade|añadir|anadir|elimina|eliminar|borra|borrar|quita|quitar|modifica|modificar|edita|editar|actualiza|actualizar|cambia|cambiar|corrige|corregir|abono|abona|abonar|paga|pagar)\b/i.test(message);
       if (actionIntent) {
-        const { data:planData, error:planError } = await sb.functions.invoke('miappcontable-ai', { body:{ mode:'action', message, context:currentContext() } });
+        const { data:planData, error:planError } = await sb.functions.invoke('miappcontable-ai', { body:{ mode:'action', message, context:currentContext(), history:history.slice(0,-1) } });
         if (planError) throw new Error(planError.message || 'No se pudo preparar la operación.');
         const plan = planData?.action;
         if (plan?.type === 'clarification' || plan?.type === 'none') {
+          pendingActionClarification = plan?.type === 'clarification';
+          try { localStorage.setItem(pendingActionKey(), pendingActionClarification ? '1' : '0'); } catch {}
           const text = String(plan.message || 'Necesito un dato adicional para continuar.');
           history.push({ role:'assistant', content:text }); history=history.slice(-10); persistHistory(); addMessage('assistant',text); setStatus('Falta información para preparar la operación.');
           if (fromVoice && conversationActive) speak(text, startConversationListening);
           return;
         }
         if (plan?.type === 'action') {
+          pendingActionClarification = false;
+          try { localStorage.setItem(pendingActionKey(), '0'); } catch {}
           const text = String(plan.message || 'Revisa esta operación y confirma si los datos son correctos.');
           history.push({ role:'assistant', content:text }); history=history.slice(-10); addMessage('assistant',text); renderActionProposal(plan);
           setStatus('Revisa la propuesta y pulsa Confirmar o Cancelar.');
