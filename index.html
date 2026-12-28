@@ -505,7 +505,8 @@ window.resolveOp=async(seq,action)=>{
 async function save(table,row,extra={}){
  await off.enqueue({userId:user.id,table,id:row.id,kind:'insert',row,...extra});
  navigator.storage?.persist?.();
- await loadData();syncNow();
+ await loadData();
+ return await syncNow();
 }
 window.mcAssistantExecuteAction=async action=>{
  if(!user||!supabase)throw new Error('Inicia sesión para modificar tu contabilidad.');
@@ -519,32 +520,39 @@ window.mcAssistantExecuteAction=async action=>{
   debt_payments:['debt_id','account_id','amount','payment_date','notes']
  }[table];
  const clean=Object.fromEntries(Object.entries(fields).filter(([k])=>allowed.includes(k)));
+ const finishCreated=async(getRows,row,label,syncResult)=>{
+  await loadData();
+  if(!getRows().some(item=>item.id===row.id))throw new Error('No pude verificar '+label.toLowerCase()+' en la lista de la aplicación.');
+  if(ops.some(o=>o.id===row.id))return label+' quedó guardado en este dispositivo, pero aún no se confirmó en la nube. Revisa el estado de sincronización.';
+  if(syncResult&&!syncResult.ok)return label+' quedó guardado en este dispositivo, pero no se pudo sincronizar: '+syncResult.message;
+  return label+' registrado y sincronizado correctamente.';
+ };
  if(operation==='create'){
   if(entity==='movement'){
    if(!['income','expense','transfer'].includes(clean.movement_type)||!String(clean.concept||'').trim()||!(Number(clean.amount)>0)||!accounts.some(a=>a.id===clean.account_id))throw new Error('Faltan datos válidos del movimiento.');
    if(clean.movement_type==='transfer'&&(!accounts.some(a=>a.id===clean.destination_account_id)||clean.account_id===clean.destination_account_id))throw new Error('La transferencia necesita dos cuentas diferentes.');
    const row=newRow({...clean,amount:Number(clean.amount),occurred_on:clean.occurred_on||today(),notes:clean.notes||null});
-   await save(table,row);
-   const syncResult=await syncNow();
-   await loadData();
-   if(!moves.some(m=>m.id===row.id))throw new Error('No pude verificar el movimiento en la lista de la aplicación.');
-   if(ops.some(o=>o.id===row.id))return 'El movimiento quedó guardado en este dispositivo, pero aún no se confirmó en la nube. Revisa el estado de sincronización.';
-   if(syncResult&&!syncResult.ok)return 'El movimiento quedó guardado en este dispositivo, pero no se pudo sincronizar: '+syncResult.message;
-   return 'Movimiento registrado y sincronizado correctamente.';
+   const syncResult=await save(table,row);
+   return await finishCreated(()=>moves,row,'Movimiento',syncResult);
   }else if(entity==='account'){
    if(!String(clean.name||'').trim())throw new Error('Falta el nombre de la cuenta.');
    if(!['digital_wallet','bank','cash','other'].includes(clean.account_type))clean.account_type='other';
    const opening=Number(clean.opening_balance??0);if(!Number.isFinite(opening))throw new Error('El saldo inicial no es válido.');
-   await save(table,newRow({name:String(clean.name).trim(),account_type:clean.account_type,opening_balance:opening}));
+   const row=newRow({name:String(clean.name).trim(),account_type:clean.account_type,opening_balance:opening});
+   const syncResult=await save(table,row);
+   return await finishCreated(()=>accounts,row,'Cuenta',syncResult);
   }else if(entity==='debt'){
    if(!['receivable','payable'].includes(clean.debt_type)||!String(clean.counterparty||'').trim()||!String(clean.concept||'').trim()||!(Number(clean.original_amount)>0))throw new Error('Faltan datos válidos de la deuda.');
-   await save(table,newRow({...clean,original_amount:Number(clean.original_amount),start_date:clean.start_date||today(),due_date:clean.due_date||null,notes:clean.notes||null}));
+   const row=newRow({...clean,original_amount:Number(clean.original_amount),start_date:clean.start_date||today(),due_date:clean.due_date||null,notes:clean.notes||null});
+   const syncResult=await save(table,row);
+   return await finishCreated(()=>debts,row,'Deuda',syncResult);
   }else if(entity==='debt_payment'){
    const debt=debtBalances.find(d=>d.debt_id===clean.debt_id);
    if(!debt||!accounts.some(a=>a.id===clean.account_id)||!(Number(clean.amount)>0)||Number(clean.amount)>Number(debt.outstanding_balance))throw new Error('El abono, la deuda o la cuenta no son válidos; revisa el saldo pendiente.');
-   await save(table,newRow({...clean,amount:Number(clean.amount),payment_date:clean.payment_date||today(),notes:clean.notes||null}));
+   const row=newRow({...clean,amount:Number(clean.amount),payment_date:clean.payment_date||today(),notes:clean.notes||null});
+   const syncResult=await save(table,row);
+   return await finishCreated(()=>payments,row,'Abono',syncResult);
   }else throw new Error('No se admite crear este tipo de registro.');
-  return 'Registro guardado. Se está sincronizando con la nube.';
  }
  const rows=({movements:moves,accounts,debts,debt_payments:payments})[table];
  const current=rows?.find(r=>r.id===targetId);if(!current)throw new Error('No encontré ese registro en tu contabilidad. Actualiza los datos e inténtalo de nuevo.');
