@@ -2,7 +2,7 @@
 export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) {
   const $ = id => document.getElementById(id);
   const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
-  const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1 };
+  const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
   let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
   let busy = false, initialized = false, voices = [];
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
@@ -22,6 +22,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     const balances = new Map(accounts.map(a => [a.id, cents(a.opening_balance)]));
     const add = (id, value) => { if (balances.has(id)) balances.set(id, balances.get(id) + value); };
     for (const m of moves) { const amount = cents(m.amount); if (m.movement_type === 'income') add(m.account_id, amount); else if (m.movement_type === 'expense') add(m.account_id, -amount); else if (m.movement_type === 'transfer') { add(m.account_id, -amount); add(m.destination_account_id, amount); } }
+    for (const p of payments) { const debt = debts.find(d => d.id === p.debt_id); if (debt) add(p.account_id, debt.debt_type === 'receivable' ? cents(p.amount) : -cents(p.amount)); }
     const debtPaid = new Map(); for (const p of payments) debtPaid.set(p.debt_id, (debtPaid.get(p.debt_id) || 0) + cents(p.amount));
     const debtRows = debts.map(d => ({ tipo: d.debt_type === 'receivable' ? 'por cobrar' : 'por pagar', persona: d.counterparty, concepto: d.concept, valor_inicial_cop: Number(d.original_amount) || 0, abonado_cop: (debtPaid.get(d.id) || 0) / 100, pendiente_cop: Math.max(0, cents(d.original_amount) - (debtPaid.get(d.id) || 0)) / 100, vencimiento: d.due_date || null }));
     const monthMoves = moves.filter(m => String(m.occurred_on || '').startsWith(month));
@@ -65,7 +66,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     finally { setBusy(false); }
   }
   function stopRecognition() {
-    wakeEnabled = false; awaitingWakeAnswer = false; try { recognition?.stop(); } catch {} recognition = null;
+    wakeEnabled = false; awaitingWakeAnswer = false; prefs.autoWake = false; persistPrefs(); try { recognition?.stop(); } catch {} recognition = null;
     if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»'; setStatus('Escucha por palabra clave desactivada.');
   }
   function startWakeListening() {
@@ -75,7 +76,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if (wakeEnabled) { stopRecognition(); return; }
     try {
       recognition = new SR(); recognition.lang = prefs.lang || 'es-CO'; recognition.continuous = true; recognition.interimResults = false; recognition.maxAlternatives = 1;
-      wakeEnabled = true; if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Desactivar escucha';
+      wakeEnabled = true; prefs.autoWake = true; persistPrefs(); if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Desactivar escucha';
       setStatus('Escuchando en primer plano. Di «' + prefs.wakeWord + '».');
       recognition.onresult = event => {
         for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -113,7 +114,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       persistPrefs();
       try {
         const sb = getSupabase();
-        if (sb) { const { error } = await sb.auth.updateUser({ data:{ assistant_name:prefs.name, assistant_wake_word:prefs.wakeWord, assistant_voice:prefs.voice, assistant_rate:prefs.rate, assistant_volume:prefs.volume } }); if (error) throw error; }
+        if (sb) { const { error } = await sb.auth.updateUser({ data:{ assistant_name:prefs.name, assistant_wake_word:prefs.wakeWord, assistant_voice:prefs.voice, assistant_rate:prefs.rate, assistant_volume:prefs.volume, assistant_auto_wake:prefs.autoWake } }); if (error) throw error; }
         if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»'; setStatus('Preferencias guardadas en tu perfil.');
       } catch (e) { setStatus('Se guardaron en este teléfono, pero no en la nube: ' + e.message); }
     });
@@ -129,12 +130,13 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     prefs = readPrefs(); history = []; const sb = getSupabase();
     if (sb && getUser()) {
       const { data } = await sb.auth.getUser(), meta = data?.user?.user_metadata || {};
-      prefs = { ...prefs, name:meta.assistant_name||prefs.name, wakeWord:meta.assistant_wake_word||prefs.wakeWord, voice:meta.assistant_voice||prefs.voice, rate:Number(meta.assistant_rate??prefs.rate), volume:Number(meta.assistant_volume??prefs.volume) };
+      prefs = { ...prefs, name:meta.assistant_name||prefs.name, wakeWord:meta.assistant_wake_word||prefs.wakeWord, voice:meta.assistant_voice||prefs.voice, rate:Number(meta.assistant_rate??prefs.rate), volume:Number(meta.assistant_volume??prefs.volume), autoWake:Boolean(meta.assistant_auto_wake??prefs.autoWake) };
       persistPrefs();
     }
     renderPrefs(); const log = $('assistantMessages');
     if (log && !log.children.length) addMessage('assistant', 'Hola. Soy ' + prefs.name + '. Puedo ayudarte a entender tus saldos, ingresos, gastos, movimientos y deudas. ¿Qué deseas consultar?');
     if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»';
+    if (prefs.autoWake && !document.hidden) setTimeout(() => { if (prefs.autoWake && !wakeEnabled) startWakeListening(); }, 1200);
   }
   if (!initialized) { setupEvents(); initialized = true; if ('speechSynthesis' in window) { refreshVoices(); window.speechSynthesis.onvoiceschanged = refreshVoices; } }
   return { onUserChanged, stop:stopRecognition, refreshVoices };
