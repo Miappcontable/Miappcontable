@@ -66,7 +66,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     finally { setBusy(false); }
   }
   function stopRecognition() {
-    wakeEnabled = false; awaitingWakeAnswer = false; prefs.autoWake = false; persistPrefs(); try { recognition?.stop(); } catch {} recognition = null;
+    wakeEnabled = false; awaitingWakeAnswer = false; prefs.autoWake = false; persistPrefs(); const sb = getSupabase(); if (sb && getUser()) sb.auth.updateUser({ data:{ assistant_auto_wake:false } }).catch(()=>{}); try { recognition?.stop(); } catch {} recognition = null;
     if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»'; setStatus('Escucha por palabra clave desactivada.');
   }
   function startWakeListening() {
@@ -76,7 +76,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if (wakeEnabled) { stopRecognition(); return; }
     try {
       recognition = new SR(); recognition.lang = prefs.lang || 'es-CO'; recognition.continuous = true; recognition.interimResults = false; recognition.maxAlternatives = 1;
-      wakeEnabled = true; prefs.autoWake = true; persistPrefs(); if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Desactivar escucha';
+      wakeEnabled = true; prefs.autoWake = true; persistPrefs(); const sb = getSupabase(); if (sb && getUser()) sb.auth.updateUser({ data:{ assistant_auto_wake:true } }).catch(()=>{}); if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Desactivar escucha';
       setStatus('Escuchando en primer plano. Di «' + prefs.wakeWord + '».');
       recognition.onresult = event => {
         for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -134,7 +134,9 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       persistPrefs();
     }
     renderPrefs(); const log = $('assistantMessages');
-    if (log && !log.children.length) addMessage('assistant', 'Hola. Soy ' + prefs.name + '. Puedo ayudarte a entender tus saldos, ingresos, gastos, movimientos y deudas. ¿Qué deseas consultar?');
+    if (log) log.innerHTML = '';
+    if ($('assistantHeading')) $('assistantHeading').textContent = 'Conversar con ' + prefs.name;
+    if (log) addMessage('assistant', 'Hola. Soy ' + prefs.name + '. Puedo ayudarte a entender tus saldos, ingresos, gastos, movimientos y deudas. ¿Qué deseas consultar?');
     if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»';
     if (prefs.autoWake && !document.hidden) setTimeout(() => { if (prefs.autoWake && !wakeEnabled) startWakeListening(); }, 1200);
   }
