@@ -134,7 +134,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
           return;
         }
       }
-      const { data, error } = await sb.functions.invoke('miappcontable-ai', { body:{ message, context:currentContext(), history:history.slice(-1,-1) } });
+      const { data, error } = await sb.functions.invoke('miappcontable-ai', { body:{ message, context:currentContext(), history:history.slice(0,-1) } });
       if (error) throw new Error(error.message || 'No se pudo conectar con el asistente.');
       if (data?.error) throw new Error(data.error);
       const answer = String(data?.answer || '').trim(); if (!answer) throw new Error('El asistente no devolvió una respuesta.');
