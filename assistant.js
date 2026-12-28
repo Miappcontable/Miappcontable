@@ -4,7 +4,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
   const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
   let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
-  let busy = false, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null, conversationRetryTimer = null, conversationRetryCount = 0;
+  let busy = false, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null, conversationRetryTimer = null, conversationRetryCount = 0, conversationListenRequested = false;
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
   const historyKey = () => storageKey() + '_conversation';
@@ -249,7 +249,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   function scheduleMorePrompt() {
     clearTimeout(postAnswerTimer);
     postAnswerTimer = setTimeout(() => {
-      if (conversationActive && !document.hidden && !busy && !awaitingActionConfirmation) {
+      if (conversationActive && !document.hidden && !busy && !awaitingActionConfirmation && !pendingActionClarification) {
         awaitingMoreChoice = true;
         speak('¿Necesitas algo más?', startConversationListening);
       }
@@ -258,12 +258,16 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
 
   function startConversationListening() {
     if (!conversationActive || awaitingActionConfirmation || document.hidden || busy) return;
+    conversationListenRequested = true;
     clearTimeout(conversationRetryTimer);
     // Android/Chrome a veces libera el canal de audio unos instantes después de hablar.
     conversationRetryTimer = setTimeout(startConversationListeningNow, 450);
   }
   function startConversationListeningNow() {
-    if (!conversationActive || awaitingActionConfirmation || document.hidden || busy || recognition) return;
+    if (!conversationActive || awaitingActionConfirmation || document.hidden || busy) return;
+    // No perder la solicitud de escucha si el reconocimiento anterior aún no ha terminado.
+    if (recognition) { conversationRetryTimer = setTimeout(startConversationListeningNow, 250); return; }
+    conversationListenRequested = false;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { conversationActive = false; setStatus('Tu navegador no admite dictado por voz. Puedes continuar por escrito.'); return; }
     try {
@@ -272,6 +276,8 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       one.onresult = e => {
         const t = e.results?.[0]?.[0]?.transcript?.trim() || '';
         if (!t || !conversationActive) return;
+        clearTimeout(postAnswerTimer);
+        conversationListenRequested = false;
         receivedResult = true; conversationRetryCount = 0;
         if (awaitingMoreChoice) {
           awaitingMoreChoice = false;
@@ -299,6 +305,10 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       };
       one.onend = () => {
         if (recognition === one) recognition = null;
+        if (conversationListenRequested && conversationActive && !busy && !awaitingActionConfirmation && !document.hidden) {
+          startConversationListening();
+          return;
+        }
         // Si el navegador cerró la escucha sin captar voz, reintenta sin terminar la conversación.
         if (conversationActive && !receivedResult && !busy && !awaitingActionConfirmation && !document.hidden) {
           conversationRetryCount++;
@@ -324,7 +334,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     }
   }
   function stopConversation() {
-    conversationActive = false; awaitingActionConfirmation = false; awaitingMoreChoice = false; clearTimeout(postAnswerTimer); clearTimeout(conversationRetryTimer); conversationRetryCount = 0;
+    conversationActive = false; awaitingActionConfirmation = false; awaitingMoreChoice = false; conversationListenRequested = false; clearTimeout(postAnswerTimer); clearTimeout(conversationRetryTimer); conversationRetryCount = 0;
     try { recognition?.stop(); } catch {}
     recognition = null;
     if ($('assistantWakeToggle')) $('assistantWakeToggle').classList.remove('listening');
