@@ -45,6 +45,17 @@ Deno.serve(async (req: Request) => {
     : [];
 
   const actionMode = body?.mode === "action";
+  let actionContext = context;
+  if (actionMode) {
+    const source = body?.context || {};
+    actionContext = JSON.stringify({
+      fecha_consulta: source.fecha_consulta,
+      cuentas: Array.isArray(source.cuentas) ? source.cuentas : [],
+      deudas: Array.isArray(source.deudas) ? source.deudas : [],
+      movimientos_recientes: Array.isArray(source.movimientos_recientes) ? source.movimientos_recientes.slice(0, 80) : [],
+      abonos: Array.isArray(source.abonos) ? source.abonos.slice(0, 80) : []
+    }).slice(0, 12000);
+  }
   const messages = actionMode ? [
     {
       role: "system",
