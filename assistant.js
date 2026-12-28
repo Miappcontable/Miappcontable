@@ -242,6 +242,25 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if (orb) { orb.classList.add('listening'); setTimeout(() => orb.classList.remove('listening'), 1800); }
   }
   function speakSample() { speak('Hola. Soy ' + prefs.name + '. Puedo ayudarte a revisar tus cuentas, ingresos, gastos y deudas.'); }
+  // Mantiene encendida la pantalla mientras Miappcontable está visible.
+  let screenWakeLock = null;
+  async function keepScreenAwake() {
+    if (document.hidden || !('wakeLock' in navigator)) return;
+    try {
+      if (!screenWakeLock || screenWakeLock.released) {
+        screenWakeLock = await navigator.wakeLock.request('screen');
+        screenWakeLock.addEventListener('release', () => { screenWakeLock = null; });
+      }
+    } catch {
+      // Algunos navegadores o modos de ahorro de batería pueden impedirlo.
+    }
+  }
+  async function releaseScreenWakeLock() {
+    if (!screenWakeLock) return;
+    try { await screenWakeLock.release(); } catch {}
+    screenWakeLock = null;
+  }
+
   function setupEvents() {
     $('assistantForm')?.addEventListener('submit', e => { e.preventDefault(); sendMessage($('assistantInput').value, false); });
     $('assistantWakeToggle')?.addEventListener('click',()=>{if(window.__orbSuppressClick)return;activateFromOrb();});
@@ -272,10 +291,13 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     $('assistantRate')?.addEventListener('input', () => { prefs.rate = Number($('assistantRate').value); });
     $('assistantVolume')?.addEventListener('input', () => { prefs.volume = Number($('assistantVolume').value); });
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden) releaseScreenWakeLock();
+      else keepScreenAwake();
       if (document.hidden && conversationActive) { stopConversation(); window.speechSynthesis?.cancel(); }
       if (document.hidden && wakeEnabled) { try { recognition?.stop(); } catch {} setStatus('La escucha se pausó en segundo plano. Regresa a la aplicación para reanudarla.'); }
       else if (!document.hidden && wakeEnabled && recognition) { try { recognition.start(); setStatus('Escuchando en primer plano. Di «' + prefs.wakeWord + '».'); } catch {} }
     });
+    keepScreenAwake();
   }
   async function onUserChanged() {
     prefs = readPrefs(); history = []; const sb = getSupabase();
