@@ -52,7 +52,11 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     return { contabilidad:getLedgerName?.()||'Miappcontable', moneda:'COP', fecha_consulta:new Date().toLocaleDateString('es-CO'), saldo_total_cop:accountRows.reduce((s,a)=>s+a.saldo_cop,0), ingresos_mes_cop:income, gastos_mes_cop:expense, resultado_mes_cop:income-expense, resumen_mensual:[...monthly.values()].sort((a,b)=>a.mes.localeCompare(b.mes)), gastos_por_concepto_mes:byConcept('expense'), ingresos_por_concepto_mes:byConcept('income'), cuentas:accountRows, deudas:debtRows, cantidad_total_movimientos:moves.length, movimientos_recientes:recent, registros_pendientes_de_sincronizar:pending };
   }
   function selectedVoice() { return voices.find(v => v.name + '|' + v.lang === prefs.voice) || voices.find(v => /^es(-|_)/i.test(v.lang)) || null; }
+  function cleanForSpeech(text) {
+    return String(text || '').replace(/```[\\s\\S]*?```/g, ' ').replace(/\\[([^\\]]+)\\]\\([^)]*\\)/g, '$1').replace(/[*_`#>~]/g, '').replace(/\\s+/g, ' ').trim();
+  }
   function speak(text) {
+    text = cleanForSpeech(text);
     if (!('speechSynthesis' in window) || !text) return;
     window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = prefs.lang || 'es-CO'; utterance.rate = Number(prefs.rate) || 1; utterance.volume = Number(prefs.volume);
@@ -113,25 +117,28 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
 
   function activateFromOrb() {
     if (!getUser()) { setStatus('Inicia sesión para activar el asistente.'); return; }
-    const day = new Date().toLocaleDateString('en-CA');
-    const greetingKey = storageKey() + '_greeting_day';
-    const firstToday = localStorage.getItem(greetingKey) !== day;
-    const greeting = firstToday
-      ? 'Hola. Soy tu asistente contable. Estoy listo para ayudarte. ¿En qué puedo ayudarte?'
-      : 'Soy tu asistente contable. ¿En qué puedo ayudarte?';
-    if (firstToday) localStorage.setItem(greetingKey, day);
-    showOrbListeningStatus();
-    speak(greeting);
+    const greeting = 'Hola, ¿en qué te puedo ayudar?';
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { setStatus('Tu navegador no admite dictado por voz. Desliza el botón hacia arriba para escribir.'); return; }
-    try {
-      const one = new SR(); one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; one.maxAlternatives = 1;
-      one.onresult = e => { const t = e.results?.[0]?.[0]?.transcript?.trim(); if (t) sendMessage(t, true); };
-      one.onerror = e => setStatus(e.error === 'not-allowed' ? 'Permite el micrófono en los permisos del navegador.' : 'No se pudo reconocer la voz: ' + e.error);
-      one.onend = () => { if (!busy) setStatus('Puedes tocar el círculo para hablar de nuevo o deslizarlo hacia arriba para abrir el chat.'); };
-      const wait = firstToday ? 1900 : 1100;
-      setTimeout(() => { try { one.start(); setStatus('Te escucho. Habla ahora.'); } catch (e) { setStatus('No se pudo iniciar el micrófono: ' + e.message); } }, wait);
-    } catch (e) { setStatus('No se pudo iniciar el micrófono: ' + e.message); }
+    const listen = () => {
+      if (!SR) { setStatus('Tu navegador no admite dictado por voz. Desliza el botón hacia arriba para abrir el chat.'); return; }
+      try {
+        const one = new SR(); one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; one.maxAlternatives = 1;
+        one.onresult = e => { const t = e.results?.[0]?.[0]?.transcript?.trim(); if (t) sendMessage(t, true); };
+        one.onerror = e => setStatus(e.error === 'not-allowed' ? 'Permite el micrófono en los permisos del navegador.' : 'No se pudo reconocer la voz: ' + e.error);
+        one.onend = () => { if (!busy) setStatus('Toca el círculo cuando quieras hacer otra consulta.'); };
+        one.start(); setStatus('Te escucho.');
+      } catch (e) { setStatus('No se pudo iniciar el micrófono: ' + e.message); }
+    };
+    showOrbListeningStatus();
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(greeting);
+      utterance.lang = prefs.lang || 'es-CO'; utterance.rate = Number(prefs.rate) || 1; utterance.volume = Number(prefs.volume);
+      const voice = selectedVoice(); if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
+      utterance.onend = listen;
+      utterance.onerror = listen;
+      window.speechSynthesis.speak(utterance);
+    } else listen();
   }
   function showOrbListeningStatus() {
     const orb = $('assistantWakeToggle');
