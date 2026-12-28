@@ -31,7 +31,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     const monthly = new Map();
     for (const m of moves) {
       const key = String(m.occurred_on || '').slice(0,7);
-      if (!/^\\d{4}-\\d{2}$/.test(key)) continue;
+      if (!/^\d{4}-\d{2}$/.test(key)) continue;
       const row = monthly.get(key) || { mes:key, ingresos_cop:0, gastos_cop:0, transferencias_cop:0 };
       if (m.movement_type === 'income') row.ingresos_cop += Number(m.amount)||0;
       else if (m.movement_type === 'expense') row.gastos_cop += Number(m.amount)||0;
