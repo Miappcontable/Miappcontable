@@ -115,6 +115,50 @@ body.dark[data-palette] nav button.active,body.dark[data-palette] .primary{backg
 @media(max-width:460px){.assistant-orbit-layout{padding-bottom:120px}.assistant-gear{right:14px;bottom:16px}}
 @media(prefers-reduced-motion:reduce){#assistantWakeToggle.assistant-orb:before,#assistantWakeToggle.assistant-orb:after,#assistantWakeToggle.assistant-orb.listening{animation:none}}
 
+
+/* Ajuste de apariencia global y asistente flotante persistente */
+.assistant-orbit-layout{padding:0;background:transparent;border:0;box-shadow:none;margin:0;gap:0}
+.assistant-conversation{position:fixed;z-index:79;left:12px;right:12px;bottom:94px;max-width:640px;margin:auto;padding:10px;background:var(--panel,#fff);border:1px solid var(--line,#d9e8df);border-radius:16px;box-shadow:0 10px 36px #0003}
+.assistant-response-card{position:relative;min-height:48px;padding:8px 34px 8px 8px}
+.assistant-response-card .assistant-messages{max-height:190px;min-height:36px;margin:0}
+.assistant-close{position:absolute;right:6px;top:3px;border:0;background:transparent;color:inherit;font-size:24px;z-index:2}
+.assistant-compose{margin-top:8px}
+.assistant-orb-fixed{position:fixed!important;z-index:90;left:50%;bottom:14px;transform:translateX(-50%);width:54px;height:54px;border-radius:50%;border:1px solid #71f4d0;color:#eafffa;background:radial-gradient(circle at 35% 28%,#54e7c5 0,#147e70 30%,#073b43 66%,#061c2b 100%);box-shadow:0 0 0 3px #22c9a522,0 0 13px #28e5c588,inset 0 0 12px #b8fff355;display:grid;place-items:center;font-size:20px;transition:width .18s,height .18s,box-shadow .18s,filter .18s;padding:0}
+.assistant-orb-fixed:before,.assistant-orb-fixed:after{content:"";position:absolute;inset:-5px;border:1px solid #47d9c088;border-radius:50%;pointer-events:none;opacity:.5}
+.assistant-orb-fixed:after{inset:-9px;border-color:#5aa9ff55}
+.assistant-orb-fixed.listening{width:62px;height:62px;box-shadow:0 0 0 5px #39e5c544,0 0 25px #39e5c5;filter:brightness(1.12)}
+.assistant-gear{display:none!important}
+.assistant-orbit-top{display:none!important}
+.theme-preview{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.theme-preview span{font-size:12px;color:var(--muted)}
+body[data-palette="green"]{--accent:#176b4b;--soft:#eaf3ed;--panel:#f4f8f5;--line:#d9e8df;--muted:#68766e;--surface:#fff;--ink:#17231f}
+body[data-palette="gold"]{--accent:#9a6b13;--soft:#f7eedb;--panel:#fffaf0;--line:#e9d7ac;--muted:#74664a;--surface:#fff;--ink:#292316}
+body[data-palette="silver"]{--accent:#596779;--soft:#edf1f5;--panel:#f8fafc;--line:#d3dce5;--muted:#657181;--surface:#fff;--ink:#202a35}
+body[data-palette="pink"]{--accent:#a33e70;--soft:#f9eaf1;--panel:#fff7fa;--line:#edcddd;--muted:#805d70;--surface:#fff;--ink:#34212b}
+body[data-palette="blue"]{--accent:#245f9b;--soft:#e8f1fb;--panel:#f5f9ff;--line:#c9dcf2;--muted:#5b7088;--surface:#fff;--ink:#1d2c3e}
+body[data-palette]:not(.dark){background:var(--soft);color:var(--ink)}
+body[data-palette]:not(.dark) header{background:var(--accent)}
+body[data-palette]:not(.dark) .card{background:var(--surface);border-color:var(--line)}
+body[data-palette]:not(.dark) .stat{background:var(--soft)}
+body[data-palette]:not(.dark) nav button{background:var(--surface);border-color:var(--line);color:var(--ink)}
+body[data-palette]:not(.dark) nav button.active,body[data-palette]:not(.dark) .primary{background:var(--accent);color:white}
+body[data-palette]:not(.dark) input,body[data-palette]:not(.dark) select,body[data-palette]:not(.dark) textarea{border-color:var(--line);background:var(--surface);color:var(--ink)}
+body[data-palette]:not(.dark) .secondary{background:var(--soft);border-color:var(--line);color:var(--ink)}
+body.dark[data-palette="green"]{--accent:#56c998;--soft:#102d2d;--panel:#092426;--line:#285052;--muted:#b8d0d0;--surface:#102b2d;--ink:#f0fbfa}
+body.dark[data-palette="gold"]{--accent:#d3a84e;--soft:#302819;--panel:#211d16;--line:#66532d;--muted:#d4c5a3;--surface:#2b2419;--ink:#fff8e9}
+body.dark[data-palette="silver"]{--accent:#aebdce;--soft:#202a35;--panel:#18212b;--line:#465668;--muted:#bdc9d6;--surface:#202b37;--ink:#f3f7fb}
+body.dark[data-palette="pink"]{--accent:#e18ab3;--soft:#30202c;--panel:#241923;--line:#69405a;--muted:#d7b5c7;--surface:#322332;--ink:#fff1f7}
+body.dark[data-palette="blue"]{--accent:#75b7f5;--soft:#1b2b3e;--panel:#132337;--line:#355a7b;--muted:#b3c9df;--surface:#1b3047;--ink:#eff7ff}
+body.dark[data-palette]{background:var(--soft);color:var(--ink)}
+body.dark[data-palette] header{background:var(--panel)}
+body.dark[data-palette] .card{background:var(--surface);border-color:var(--line)}
+body.dark[data-palette] .stat,body.dark[data-palette] .assistant-message.bot{background:var(--soft);color:var(--ink)}
+body.dark[data-palette] nav button{background:var(--surface);border-color:var(--line);color:var(--ink)}
+body.dark[data-palette] nav button.active,body.dark[data-palette] .primary{background:var(--accent);color:#101820}
+body.dark[data-palette] input,body.dark[data-palette] select,body.dark[data-palette] textarea{background:var(--panel);border-color:var(--line);color:var(--ink)}
+body.dark[data-palette] .secondary{background:var(--soft);border-color:var(--line);color:var(--ink)}
+@media(max-width:460px){.assistant-conversation{bottom:84px}.assistant-orb-fixed{bottom:12px}}
+
 </style>
 </head>
 <body>
@@ -153,7 +197,7 @@ body.dark[data-palette] nav button.active,body.dark[data-palette] .primary{backg
  </section>
  <div id="issues"></div>
  <nav id="nav">
-  <button class="active" data-tab="home">Resumen</button><button data-tab="assistant">Asistente</button><button data-tab="moves">Movimientos</button><button data-tab="accounts">Cuentas</button><button data-tab="debts">Deudas</button><button data-tab="balance">Patrimonio</button><button data-tab="settings">Ajustes</button>
+  <button class="active" data-tab="home">Resumen</button><button data-tab="moves">Movimientos</button><button data-tab="accounts">Cuentas</button><button data-tab="debts">Deudas</button><button data-tab="balance">Patrimonio</button><button data-tab="settings">Ajustes</button>
  </nav>
  <section id="home" class="tab">
   <div class="card"><h2>Acciones rápidas</h2><div class="actions"><button class="primary" onclick="showTab('moves');setMoveType('income')">＋ Ingreso</button><button class="primary" onclick="showTab('moves');setMoveType('expense')">− Gasto</button><button class="secondary" onclick="showTab('moves');setMoveType('transfer')">↔ Transferencia</button></div></div>
@@ -161,13 +205,10 @@ body.dark[data-palette] nav button.active,body.dark[data-palette] .primary{backg
  </section>
  <section id="assistant" class="tab hidden">
   <div class="card assistant-shell assistant-orbit-layout">
-   <div class="assistant-orbit-top"><div><h2 id="assistantHeading">Asistente contable</h2><p class="muted">Toca el círculo para activar o detener la escucha.</p></div><span class="tag">IA contable</span></div>
-   <div class="assistant-response-card"><div id="assistantMessages" class="assistant-messages" aria-live="polite" aria-label="Respuestas del asistente"></div></div>
+   <div class="assistant-conversation hidden" id="assistantConversation"><div class="assistant-response-card"><button type="button" class="assistant-close" id="assistantPanelClose" aria-label="Ocultar conversación">×</button><div id="assistantMessages" class="assistant-messages" aria-live="polite" aria-label="Respuestas del asistente"></div></div>
    <form id="assistantForm" class="assistant-compose"><input id="assistantInput" autocomplete="off" maxlength="2500" placeholder="Escribe aquí tu pregunta…" aria-label="Escribe tu pregunta"><button class="primary" id="assistantSend" type="submit">Enviar</button></form>
-   <div class="assistant-orb-wrap"><button class="assistant-orb" id="assistantWakeToggle" type="button" aria-label="Activar asistente" title="Activar o detener escucha">◉</button></div>
    <div class="assistant-controls"><button class="secondary" id="assistantTalk" type="button">🎙 Dictar pregunta</button><button class="secondary" id="assistantStopVoice" type="button">Detener voz</button><label><input id="assistantSpeak" type="checkbox" checked style="width:auto;margin:0 6px 0 0"> Leer respuestas</label></div>
-   <p id="assistantStatus" class="assistant-status" role="status">Asistente listo. La escucha no se activa al abrir la aplicación.</p>
-   <button class="assistant-gear" id="assistantGear" type="button" aria-label="Configuración del asistente" title="Configuración">⚙</button>
+   <p id="assistantStatus" class="assistant-status" role="status">Asistente listo. La escucha no se activa al abrir la aplicación.</p></div>
   </div>
   <div class="card assistant-config hidden" id="assistantConfig">
    <h2>Configuración del asistente</h2>
@@ -179,7 +220,6 @@ body.dark[data-palette] nav button.active,body.dark[data-palette] .primary{backg
     <div><label for="assistantVolume">Volumen de voz</label><input id="assistantVolume" type="range" min="0.2" max="1" step="0.1" value="1"></div>
    </div>
    <div class="assistant-controls"><button class="secondary" id="assistantSpeakTest" type="button">Escuchar prueba</button><button class="primary" id="assistantSavePrefs" type="button">Guardar preferencias</button></div>
-   <div><label for="assistantPalette">Tema de la aplicación</label><select id="assistantPalette"><option value="green-light">Verde original · Claro</option><option value="green-dark">Verde petróleo · Oscuro</option><option value="gold-light">Dorado · Claro</option><option value="gold-dark">Dorado · Oscuro</option><option value="silver-light">Plateado · Claro</option><option value="silver-dark">Plateado · Oscuro</option><option value="pink-light">Rosado · Claro</option><option value="pink-dark">Rosado · Oscuro</option><option value="blue-light">Azul · Claro</option><option value="blue-dark">Azul · Oscuro</option></select></div>
    <p class="assistant-hint">Las voces y sus acentos dependen de las voces instaladas en Android o en el navegador. La escucha por palabra clave requiere permiso de micrófono y funciona mientras Miappcontable permanece abierta en primer plano; el navegador puede pausarla al cambiar de aplicación o bloquear el teléfono.</p>
   </div>
  </section>
@@ -199,7 +239,7 @@ body.dark[data-palette] nav button.active,body.dark[data-palette] .primary{backg
  <section id="settings" class="tab hidden">
   <div class="card"><h2>Personalizar mi contabilidad</h2><label>Nombre de esta contabilidad</label><input id="ledgerName" maxlength="60" placeholder="Ej. Contabilidad del hogar"><button class="primary" id="saveLedgerName">Guardar nombre</button><p class="muted">El nombre se guarda en tu perfil de Supabase para que aparezca en tus dispositivos.</p></div>
   <div class="card"><h2>Seguridad del dispositivo</h2><p class="muted">Usa la autenticación del teléfono o computador (huella, Face ID, PIN o método admitido por el sistema). Miappcontable no recibe ni guarda tu huella, rostro ni PIN.</p><div class="actions"><button class="primary" id="enableDeviceLock">Activar bloqueo del dispositivo</button><button class="danger" id="disableDeviceLock">Desactivar bloqueo</button></div><label for="lockTimeout">Bloqueo automático</label><select id="lockTimeout"><option value="0">Al salir o cambiar de aplicación</option><option value="1">Después de 1 minuto</option><option value="5">Después de 5 minutos</option><option value="15">Después de 15 minutos</option></select><p class="muted" id="securityStatus">Bloqueo desactivado en este dispositivo.</p></div>
-  <div class="card"><h2>Apariencia</h2><p>Selecciona el tema de la aplicación.</p><div class="actions"><button class="secondary" id="lightTheme">Tema claro</button><button class="secondary" id="darkTheme">Tema oscuro</button></div></div>
+  <div class="card"><h2>Apariencia</h2><p class="muted">Elige una combinación de color. El cambio se aplica a toda la aplicación y queda guardado en este dispositivo.</p><label for="appTheme">Tema visual</label><select id="appTheme"><option value="green-light">Verde original · Claro</option><option value="green-dark">Verde petróleo · Oscuro</option><option value="gold-light">Dorado · Claro</option><option value="gold-dark">Dorado · Oscuro</option><option value="silver-light">Plateado · Claro</option><option value="silver-dark">Plateado · Oscuro</option><option value="pink-light">Rosado · Claro</option><option value="pink-dark">Rosado · Oscuro</option><option value="blue-light">Azul · Claro</option><option value="blue-dark">Azul · Oscuro</option></select><div class="theme-preview" id="themePreview"><span>Vista previa</span><b>Miappcontable</b><button type="button" class="primary">Botón de ejemplo</button></div></div>
   <div class="card"><h2>Informes</h2><p class="muted">Exporta los movimientos y saldos de tu propia contabilidad.</p><div class="actions"><button class="secondary" id="exportXlsx">Descargar Excel (.xlsx)</button><button class="secondary" id="exportCsv">Descargar CSV</button><button class="secondary" id="printReport">Imprimir / Guardar PDF</button></div></div>
  </section>
  <section id="debts" class="tab hidden">
@@ -211,6 +251,7 @@ body.dark[data-palette] nav button.active,body.dark[data-palette] .primary{backg
   </form></div><div class="card"><h2>Mis deudas y deudores</h2><div id="debtList"></div></div>
  </section>
  <section id="balance" class="tab hidden"><div class="card"><h2>Balance patrimonial</h2><div class="row"><span>Dinero en cuentas</span><b id="assetsCash">$0</b></div><div class="row"><span>Dinero por cobrar</span><b id="receivable">$0</b></div><div class="row"><span>Total de activos</span><b id="assetsTotal">$0</b></div><div class="row"><span>Deudas por pagar</span><b id="payable">$0</b></div><div class="row"><b>Patrimonio neto estimado</b><b id="netWorth">$0</b></div><p class="muted">Este balance incluye cuentas y deudas registradas. Los inmuebles y otros bienes se podrán agregar en una versión posterior.</p></div></section>
+ <button class="assistant-orb assistant-orb-fixed" id="assistantWakeToggle" type="button" aria-label="Abrir asistente" title="Abrir asistente">◉</button>
 </section>
 <div id="globalMsg" class="notice hidden"></div>
 <footer>Miappcontable · Datos alojados en tu proyecto Supabase.</footer>
@@ -446,11 +487,11 @@ setInterval(()=>{if(!document.hidden&&ops.some(o=>o.status==='pending'))syncNow(
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 $('date').value=today();$('debtDate').value=today();syncMoveForm();
 // Ajustes, exportaciones y eliminaciones protegidas
-function applyTheme(theme){const [palette,mode]=theme.includes('-')?theme.split('-'):['green',theme];document.body.classList.toggle('dark',mode==='dark');document.body.dataset.palette=palette;localStorage.setItem('mc_theme',palette+'-'+mode);const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=mode==='dark'?'#062e30':(palette==='green'?'#173b32':palette==='gold'?'#8a641e':palette==='silver'?'#596779':palette==='pink'?'#a33e70':'#245f9b');if($('assistantPalette'))$('assistantPalette').value=palette+'-'+mode}
+function applyTheme(theme){const [palette,mode]=theme.includes('-')?theme.split('-'):['green',theme];document.body.classList.toggle('dark',mode==='dark');document.body.dataset.palette=palette;localStorage.setItem('mc_theme',palette+'-'+mode);const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=mode==='dark'?'#092426':(palette==='green'?'#176b4b':palette==='gold'?'#9a6b13':palette==='silver'?'#596779':palette==='pink'?'#a33e70':'#245f9b');if($('appTheme'))$('appTheme').value=palette+'-'+mode}
 applyTheme(localStorage.getItem('mc_theme')||'green-light');
-$('lightTheme').onclick=()=>applyTheme('green-light');$('darkTheme').onclick=()=>applyTheme('green-dark');
-$('assistantPalette')?.addEventListener('change',e=>applyTheme(e.target.value));
-$('assistantGear')?.addEventListener('click',()=>{$('assistantConfig').classList.toggle('hidden');if(!$('assistantConfig').classList.contains('hidden'))$('assistantConfig').scrollIntoView({behavior:'smooth',block:'nearest'})});
+$('appTheme')?.addEventListener('change',e=>applyTheme(e.target.value));
+$('assistantPanelClose')?.addEventListener('click',()=>{$('assistantConversation').classList.add('hidden');});
+$('assistantWakeToggle')?.addEventListener('click',()=>{showTab('assistant');$('assistantConversation').classList.remove('hidden');});
 $('enableDeviceLock').onclick=registerDeviceLock;
 $('disableDeviceLock').onclick=()=>{if(!user)return;localStorage.removeItem(lockKey(user.id));clearTimeout(lockTimer);updateSecurityStatus();notice('Bloqueo desactivado en este dispositivo.')};
 $('lockTimeout').onchange=()=>{if(!user)return;const p=lockPrefs(user.id)||{};p.timeout=Number($('lockTimeout').value);localStorage.setItem(lockKey(user.id),JSON.stringify(p));resetLockTimer()};
