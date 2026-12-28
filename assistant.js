@@ -83,7 +83,16 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     const summary = document.createElement('div'); summary.textContent = String(action.message || 'La asistente preparó una operación. Revisa los datos antes de confirmar.');
     const details = document.createElement('pre'); details.style.whiteSpace = 'pre-wrap'; details.style.fontSize = '12px'; details.style.margin = '8px 0';
     const fields = action.fields && typeof action.fields === 'object' ? action.fields : {};
-    details.textContent = Object.entries(fields).map(([k,v]) => k + ': ' + String(v ?? '')).join('\\n') || 'Se eliminará el registro seleccionado.';
+    const labels = {movement_type:'Tipo',account_id:'Cuenta',destination_account_id:'Cuenta destino',concept:'Concepto',amount:'Valor',occurred_on:'Fecha',notes:'Observaciones',name:'Nombre',account_type:'Tipo de cuenta',opening_balance:'Saldo inicial',debt_type:'Tipo de deuda',counterparty:'Persona',original_amount:'Valor inicial',start_date:'Fecha',due_date:'Vencimiento',debt_id:'Deuda',payment_date:'Fecha del abono'};
+    const ctx = currentContext(), accountName = id => ctx.cuentas.find(a=>a.id===id)?.cuenta || 'Cuenta seleccionada';
+    details.textContent = Object.entries(fields).map(([k,v]) => {
+      let value = v;
+      if (k === 'account_id' || k === 'destination_account_id') value = accountName(v);
+      if (k === 'movement_type') value = ({income:'Ingreso',expense:'Gasto',transfer:'Transferencia'})[v] || v;
+      if (k === 'debt_type') value = v === 'receivable' ? 'Por cobrar' : v === 'payable' ? 'Por pagar' : v;
+      if (['amount','opening_balance','original_amount'].includes(k)) value = new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(v)||0);
+      return (labels[k] || k) + ': ' + String(value ?? '');
+    }).join('\\n') || 'Se eliminará el registro seleccionado.';
     const controls = document.createElement('div'); controls.className = 'actions';
     const confirm = document.createElement('button'); confirm.type = 'button'; confirm.className = 'primary'; confirm.textContent = 'Confirmar';
     const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'secondary'; cancel.textContent = 'Cancelar';
@@ -115,7 +124,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     history.push({ role:'user', content:message }); history = history.slice(-10); addMessage('user', message); if ($('assistantInput')) $('assistantInput').value = '';
     setBusy(true); setStatus('Analizando tu contabilidad…');
     try {
-      const actionIntent = /\b(registra|registrar|anota|anotar|crea|crear|agrega|agregar|añade|anadir|elimina|eliminar|borra|borrar|modifica|modificar|actualiza|actualizar|corrige|corregir|abono|abona|paga|pagar)\b/i.test(message);
+      const actionIntent = /\b(registra|registrar|registro|registros|anota|anotar|crea|crear|agrega|agregar|añade|anadir|elimina|eliminar|borra|borrar|quita|quitar|modifica|modificar|edita|editar|actualiza|actualizar|cambia|cambiar|corrige|corregir|abono|abona|abonar|paga|pagar)\b/i.test(message);
       if (actionIntent) {
         const { data:planData, error:planError } = await sb.functions.invoke('miappcontable-ai', { body:{ mode:'action', message, context:currentContext() } });
         if (planError) throw new Error(planError.message || 'No se pudo preparar la operación.');
