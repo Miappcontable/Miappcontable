@@ -4,7 +4,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
   const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
   let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
-  let busy = false, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false;
+  let busy = false, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null;
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
   const historyKey = () => storageKey() + '_conversation';
@@ -136,7 +136,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         awaitingActionConfirmation = false; summary.textContent = result;
         details.textContent = 'Operación procesada. Comprueba el estado de sincronización para confirmar que llegó a la nube.';
         controls.remove();
-        if (conversationActive) speak(result, startConversationListening);
+        if (conversationActive) speak(result, scheduleMorePrompt);
       } catch (e) {
         processing = false; confirm.disabled = false; cancel.disabled = false; setStatus(e.message || 'No se pudo completar la operación.');
         if (conversationActive) speak('No pude completar la operación. Puedes corregirla o cancelarla.', startConversationListening);
@@ -182,13 +182,14 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     try {
       const actionIntent = continuingAction || /\b(registra|registrar|registro|registros|anota|anotar|crea|crear|agrega|agregar|añade|añadir|anadir|elimina|eliminar|borra|borrar|quita|quitar|modifica|modificar|edita|editar|actualiza|actualizar|cambia|cambiar|corrige|corregir|abono|abona|abonar|paga|pagar)\b/i.test(message);
       if (actionIntent) {
-        const { data:planData, error:planError } = await sb.functions.invoke('miappcontable-ai', { body:{ mode:'action', message, context:currentContext(), history:history.slice(0,-1) } });
+        const actionMessage = continuingAction ? 'CONTINUACIÓN OBLIGATORIA DE UNA OPERACIÓN CONTABLE PENDIENTE. El usuario está respondiendo la última pregunta del asistente. Integra esta respuesta con los datos anteriores y continúa preguntando solo el siguiente dato que falte o prepara la acción si ya está completa. No devuelvas none ni empieces otra conversación. Respuesta del usuario: ' + message : message;
+        const { data:planData, error:planError } = await sb.functions.invoke('miappcontable-ai', { body:{ mode:'action', message:actionMessage, continuing_action:continuingAction, context:currentContext(), history:history.slice(0,-1) } });
         if (planError) throw new Error(planError.message || 'No se pudo preparar la operación.');
         const plan = planData?.action;
         if (plan?.type === 'clarification' || plan?.type === 'none') {
-          pendingActionClarification = plan?.type === 'clarification';
+          pendingActionClarification = plan?.type === 'clarification' || continuingAction;
           try { localStorage.setItem(pendingActionKey(), pendingActionClarification ? '1' : '0'); } catch {}
-          const text = String(plan.message || 'Necesito un dato adicional para continuar.');
+          const text = continuingAction && plan?.type === 'none' ? 'Sigo con el registro que empezamos. Dime el siguiente dato para completarlo.' : String(plan.message || 'Necesito un dato adicional para continuar.');
           history.push({ role:'assistant', content:text }); history=history.slice(-10); persistHistory(); addMessage('assistant',text); setStatus('Falta información para preparar la operación.');
           if (fromVoice && conversationActive) speak(text, startConversationListening);
           return;
@@ -209,7 +210,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       if (data?.error) throw new Error(data.error);
       const answer = String(data?.answer || '').trim(); if (!answer) throw new Error('El asistente no devolvió una respuesta.');
       history.push({ role:'assistant', content:answer }); history = history.slice(-10); persistHistory(); addMessage('assistant', answer); setStatus('Respuesta lista.');
-      if (fromVoice && conversationActive) speak(answer, () => { setStatus('Puedes continuar cuando quieras.'); setTimeout(() => { if (conversationActive && !document.hidden) speak('¿Necesitas algo más?', startConversationListening); }, 6000); });
+      if (fromVoice && conversationActive) speak(answer, scheduleMorePrompt);
       else if (fromVoice || $('assistantSpeak')?.checked) speak(answer);
     } catch (e) {
       const msg = e.message || 'Error al consultar el asistente.';
@@ -245,6 +246,16 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     } catch (e) { stopRecognition(); setStatus('No se pudo activar el micrófono: ' + e.message); }
   }
 
+  function scheduleMorePrompt() {
+    clearTimeout(postAnswerTimer);
+    postAnswerTimer = setTimeout(() => {
+      if (conversationActive && !document.hidden && !busy && !awaitingActionConfirmation) {
+        awaitingMoreChoice = true;
+        speak('¿Necesitas algo más?', startConversationListening);
+      }
+    }, 10000);
+  }
+
   function startConversationListening() {
     if (!conversationActive || awaitingActionConfirmation || document.hidden || busy) return;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -254,8 +265,18 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       one.onresult = e => {
         const t = e.results?.[0]?.[0]?.transcript?.trim() || '';
         if (!t || !conversationActive) return;
+        if (awaitingMoreChoice) {
+          awaitingMoreChoice = false;
+          clearTimeout(postAnswerTimer);
+          if (/^(sí|si|claro|por supuesto|afirmativo)[.! ]*$/i.test(t)) { startConversationListening(); return; }
+          if (/^(no|no[, ]+gracias|muchas gracias|no gracias|hasta luego|adiós|adios|eso es todo)[.! ]*$/i.test(t)) {
+            stopConversation();
+            speak('Hasta luego.', () => setStatus('Conversación finalizada. El micrófono está desactivado.'));
+            return;
+          }
+        }
         if (/^(no[, ]+gracias|muchas gracias|no gracias|hasta luego|adiós|adios|eso es todo)[.! ]*$/i.test(t)) {
-          conversationActive = false;
+          stopConversation();
           speak('Hasta luego.', () => setStatus('Conversación finalizada. El micrófono está desactivado.'));
           return;
         }
@@ -273,7 +294,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     } catch (e) { conversationActive = false; setStatus('No se pudo iniciar el micrófono: ' + e.message); }
   }
   function stopConversation() {
-    conversationActive = false; awaitingActionConfirmation = false;
+    conversationActive = false; awaitingActionConfirmation = false; awaitingMoreChoice = false; clearTimeout(postAnswerTimer);
     try { recognition?.stop(); } catch {}
     recognition = null;
     if ($('assistantWakeToggle')) $('assistantWakeToggle').classList.remove('listening');
