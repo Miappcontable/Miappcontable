@@ -211,14 +211,14 @@ function showLogin(){hide('setup');hide('app');$('login').classList.remove('hidd
 function showApp(){hide('setup');hide('login');$('app').classList.remove('hidden')}
 const tokenKey=()=>'sb-'+new URL(config().url).hostname.split('.')[0]+'-auth-token';
 function setUser(u){user={id:u.id,email:u.email};localStorage.setItem('mc_user',JSON.stringify(user))}
-async function enter(u){setUser(u);await loadData();await assistant.onUserChanged();if(await deviceLockEnabled(u.id)){showApp();lockApp();return}showApp();syncNow()}
+async function enter(u){setUser(u);await loadData();if(await deviceLockEnabled(u.id)){showApp();lockApp();return}showApp();await assistant.onUserChanged();syncNow()}
 const lockKey=uid=>`mc_device_lock_${uid}`;
 const lockPrefs=uid=>{try{return JSON.parse(localStorage.getItem(lockKey(uid))||'null')}catch{return null}};
 const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const fromB64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 async function deviceLockEnabled(uid){return !!lockPrefs(uid)?.credentialId}
 function lockApp(){if(!user)return;$('deviceLock').classList.remove('hidden');$('app').classList.add('hidden');$('unlockDevice').disabled=false;$('lockMsg').textContent='';}
-function unlockApp(){ $('deviceLock').classList.add('hidden'); if(user){showApp();syncNow();resetLockTimer()} }
+function unlockApp(){ $('deviceLock').classList.add('hidden'); if(user){showApp();void assistant.onUserChanged();syncNow();resetLockTimer()} }
 async function registerDeviceLock(){
  if(!user)return;
  if(!window.isSecureContext||!navigator.credentials||!window.PublicKeyCredential){return notice('Este navegador no admite autenticación segura del dispositivo. Usa la app en HTTPS y un navegador compatible.',true)}
