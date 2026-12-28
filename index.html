@@ -157,6 +157,10 @@ body.dark[data-palette] nav button{background:var(--surface);border-color:var(--
 body.dark[data-palette] nav button.active,body.dark[data-palette] .primary{background:var(--accent);color:#101820}
 body.dark[data-palette] input,body.dark[data-palette] select,body.dark[data-palette] textarea{background:var(--panel);border-color:var(--line);color:var(--ink)}
 body.dark[data-palette] .secondary{background:var(--soft);border-color:var(--line);color:var(--ink)}
+.theme-preview{color:var(--ink)}
+.theme-preview b{color:var(--accent)}
+.assistant-config{display:block!important}
+.assistant-config.hidden{display:none!important}
 @media(max-width:460px){.assistant-conversation{bottom:84px}.assistant-orb-fixed{bottom:12px}}
 
 </style>
@@ -210,18 +214,6 @@ body.dark[data-palette] .secondary{background:var(--soft);border-color:var(--lin
    <div class="assistant-controls"><button class="secondary" id="assistantTalk" type="button">🎙 Dictar pregunta</button><button class="secondary" id="assistantStopVoice" type="button">Detener voz</button><label><input id="assistantSpeak" type="checkbox" checked style="width:auto;margin:0 6px 0 0"> Leer respuestas</label></div>
    <p id="assistantStatus" class="assistant-status" role="status">Asistente listo. La escucha no se activa al abrir la aplicación.</p></div>
   </div>
-  <div class="card assistant-config hidden" id="assistantConfig">
-   <h2>Configuración del asistente</h2>
-   <div class="assistant-settings">
-    <div><label for="assistantName">Nombre del asistente</label><input id="assistantName" maxlength="32" placeholder="Ej. Luna"></div>
-    <div><label for="assistantWakeWord">Palabra para llamarlo</label><input id="assistantWakeWord" maxlength="32" placeholder="Asistente"></div>
-    <div><label for="assistantVoice">Voz disponible en este teléfono</label><select id="assistantVoice"></select></div>
-    <div><label for="assistantRate">Velocidad de voz</label><input id="assistantRate" type="range" min="0.75" max="1.25" step="0.05" value="1"></div>
-    <div><label for="assistantVolume">Volumen de voz</label><input id="assistantVolume" type="range" min="0.2" max="1" step="0.1" value="1"></div>
-   </div>
-   <div class="assistant-controls"><button class="secondary" id="assistantSpeakTest" type="button">Escuchar prueba</button><button class="primary" id="assistantSavePrefs" type="button">Guardar preferencias</button></div>
-   <p class="assistant-hint">Las voces y sus acentos dependen de las voces instaladas en Android o en el navegador. La escucha por palabra clave requiere permiso de micrófono y funciona mientras Miappcontable permanece abierta en primer plano; el navegador puede pausarla al cambiar de aplicación o bloquear el teléfono.</p>
-  </div>
  </section>
  <section id="moves" class="tab hidden">
   <div class="card"><h2>Registrar movimiento</h2><form id="moveForm">
@@ -239,6 +231,18 @@ body.dark[data-palette] .secondary{background:var(--soft);border-color:var(--lin
  <section id="settings" class="tab hidden">
   <div class="card"><h2>Personalizar mi contabilidad</h2><label>Nombre de esta contabilidad</label><input id="ledgerName" maxlength="60" placeholder="Ej. Contabilidad del hogar"><button class="primary" id="saveLedgerName">Guardar nombre</button><p class="muted">El nombre se guarda en tu perfil de Supabase para que aparezca en tus dispositivos.</p></div>
   <div class="card"><h2>Seguridad del dispositivo</h2><p class="muted">Usa la autenticación del teléfono o computador (huella, Face ID, PIN o método admitido por el sistema). Miappcontable no recibe ni guarda tu huella, rostro ni PIN.</p><div class="actions"><button class="primary" id="enableDeviceLock">Activar bloqueo del dispositivo</button><button class="danger" id="disableDeviceLock">Desactivar bloqueo</button></div><label for="lockTimeout">Bloqueo automático</label><select id="lockTimeout"><option value="0">Al salir o cambiar de aplicación</option><option value="1">Después de 1 minuto</option><option value="5">Después de 5 minutos</option><option value="15">Después de 15 minutos</option></select><p class="muted" id="securityStatus">Bloqueo desactivado en este dispositivo.</p></div>
+  <div class="card assistant-config hidden" id="assistantConfig">
+   <h2>Configuración del asistente</h2>
+   <div class="assistant-settings">
+    <div><label for="assistantName">Nombre del asistente</label><input id="assistantName" maxlength="32" placeholder="Ej. Luna"></div>
+    <div><label for="assistantWakeWord">Palabra para llamarlo</label><input id="assistantWakeWord" maxlength="32" placeholder="Asistente"></div>
+    <div><label for="assistantVoice">Voz disponible en este teléfono</label><select id="assistantVoice"></select></div>
+    <div><label for="assistantRate">Velocidad de voz</label><input id="assistantRate" type="range" min="0.75" max="1.25" step="0.05" value="1"></div>
+    <div><label for="assistantVolume">Volumen de voz</label><input id="assistantVolume" type="range" min="0.2" max="1" step="0.1" value="1"></div>
+   </div>
+   <div class="assistant-controls"><button class="secondary" id="assistantSpeakTest" type="button">Escuchar prueba</button><button class="primary" id="assistantSavePrefs" type="button">Guardar preferencias</button></div>
+   <p class="assistant-hint">Las voces y sus acentos dependen de las voces instaladas en Android o en el navegador. La escucha por palabra clave requiere permiso de micrófono y funciona mientras Miappcontable permanece abierta en primer plano; el navegador puede pausarla al cambiar de aplicación o bloquear el teléfono.</p>
+  </div>
   <div class="card"><h2>Apariencia</h2><p class="muted">Elige una combinación de color. El cambio se aplica a toda la aplicación y queda guardado en este dispositivo.</p><label for="appTheme">Tema visual</label><select id="appTheme"><option value="green-light">Verde original · Claro</option><option value="green-dark">Verde petróleo · Oscuro</option><option value="gold-light">Dorado · Claro</option><option value="gold-dark">Dorado · Oscuro</option><option value="silver-light">Plateado · Claro</option><option value="silver-dark">Plateado · Oscuro</option><option value="pink-light">Rosado · Claro</option><option value="pink-dark">Rosado · Oscuro</option><option value="blue-light">Azul · Claro</option><option value="blue-dark">Azul · Oscuro</option></select><div class="theme-preview" id="themePreview"><span>Vista previa</span><b>Miappcontable</b><button type="button" class="primary">Botón de ejemplo</button></div></div>
   <div class="card"><h2>Informes</h2><p class="muted">Exporta los movimientos y saldos de tu propia contabilidad.</p><div class="actions"><button class="secondary" id="exportXlsx">Descargar Excel (.xlsx)</button><button class="secondary" id="exportCsv">Descargar CSV</button><button class="secondary" id="printReport">Imprimir / Guardar PDF</button></div></div>
  </section>
@@ -271,7 +275,7 @@ const assistant=initAssistant({getSupabase:()=>supabase,getUser:()=>user,getData
 
 function msg(id,text,error=false){const el=$(id);el.textContent=text;el.classList.remove('hidden','error');if(error)el.classList.add('error')}
 function hide(id){$(id).classList.add('hidden')}
-function showTab(t){document.querySelectorAll('.tab').forEach(x=>x.classList.add('hidden'));$(t).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));}
+function showTab(t){document.querySelectorAll('.tab').forEach(x=>x.classList.add('hidden'));$(t).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));if(t!=='assistant')$('assistantConversation')?.classList.add('hidden');}
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 window.showTab=showTab;
 window.setMoveType=t=>{$('moveType').value=t;syncMoveForm()};
