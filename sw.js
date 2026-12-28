@@ -1,4 +1,4 @@
-const VERSION='mc-v15-orb-quickadd';
+const VERSION='mc-v16-orb-gesture-fix';
 const LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
 const XLSX_LIB='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
 const FILES=['./','index.html','assistant.js','offline.js','manifest.webmanifest','icon-192.png','icon-512.png',LIB,XLSX_LIB];
