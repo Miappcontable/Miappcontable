@@ -223,7 +223,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     } catch (e) { conversationActive = false; setStatus('No se pudo iniciar el micrófono: ' + e.message); }
   }
   function stopConversation() {
-    conversationActive = false;
+    conversationActive = false; awaitingActionConfirmation = false;
     try { recognition?.stop(); } catch {}
     recognition = null;
     if ($('assistantWakeToggle')) $('assistantWakeToggle').classList.remove('listening');
