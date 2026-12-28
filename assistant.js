@@ -85,7 +85,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
   function stopRecognition() {
     wakeEnabled = false; awaitingWakeAnswer = false; prefs.autoWake = false; persistPrefs(); const sb = getSupabase(); if (sb && getUser()) sb.auth.updateUser({ data:{ assistant_auto_wake:false } }).catch(()=>{}); try { recognition?.stop(); } catch {} recognition = null;
-    if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»'; setStatus('Escucha por palabra clave desactivada.');
+    if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.remove('listening'); $('assistantWakeToggle').setAttribute('aria-label','Activar asistente'); $('assistantWakeToggle').title='Activar escucha'; } setStatus('Escucha por palabra clave desactivada.');
   }
   function startWakeListening() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -94,7 +94,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if (wakeEnabled) { stopRecognition(); return; }
     try {
       recognition = new SR(); recognition.lang = prefs.lang || 'es-CO'; recognition.continuous = true; recognition.interimResults = false; recognition.maxAlternatives = 1;
-      wakeEnabled = true; prefs.autoWake = true; persistPrefs(); const sb = getSupabase(); if (sb && getUser()) sb.auth.updateUser({ data:{ assistant_auto_wake:true } }).catch(()=>{}); if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Desactivar escucha';
+      wakeEnabled = true; prefs.autoWake = true; persistPrefs(); const sb = getSupabase(); if (sb && getUser()) sb.auth.updateUser({ data:{ assistant_auto_wake:true } }).catch(()=>{}); if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.add('listening'); $('assistantWakeToggle').setAttribute('aria-label','Detener escucha'); $('assistantWakeToggle').title='Detener escucha'; }
       setStatus('Escuchando en primer plano. Di «' + prefs.wakeWord + '».');
       recognition.onresult = event => {
         for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -133,8 +133,8 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       if ($('assistantHeading')) $('assistantHeading').textContent = 'Conversar con ' + prefs.name;
       try {
         const sb = getSupabase();
-        if (sb) { const { error } = await sb.auth.updateUser({ data:{ assistant_name:prefs.name, assistant_wake_word:prefs.wakeWord, assistant_voice:prefs.voice, assistant_rate:prefs.rate, assistant_volume:prefs.volume, assistant_auto_wake:prefs.autoWake } }); if (error) throw error; }
-        if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»'; setStatus('Preferencias guardadas en tu perfil.');
+        if (sb) { const { error } = await sb.auth.updateUser({ data:{ assistant_name:prefs.name, assistant_wake_word:prefs.wakeWord, assistant_voice:prefs.voice, assistant_rate:prefs.rate, assistant_volume:prefs.volume, assistant_auto_wake:false } }); if (error) throw error; }
+        if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.remove('listening'); $('assistantWakeToggle').setAttribute('aria-label','Activar asistente'); } setStatus('Preferencias guardadas en tu perfil.');
       } catch (e) { setStatus('Se guardaron en este teléfono, pero no en la nube: ' + e.message); }
     });
     $('assistantVoice')?.addEventListener('change', () => { prefs.voice = $('assistantVoice').value; });
@@ -149,7 +149,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     prefs = readPrefs(); history = []; const sb = getSupabase();
     if (sb && getUser()) {
       const { data } = await sb.auth.getUser(), meta = data?.user?.user_metadata || {};
-      prefs = { ...prefs, name:meta.assistant_name||prefs.name, wakeWord:meta.assistant_wake_word||prefs.wakeWord, voice:meta.assistant_voice||prefs.voice, rate:Number(meta.assistant_rate??prefs.rate), volume:Number(meta.assistant_volume??prefs.volume), autoWake:Boolean(meta.assistant_auto_wake??prefs.autoWake) };
+      prefs = { ...prefs, name:meta.assistant_name||prefs.name, wakeWord:meta.assistant_wake_word||prefs.wakeWord, voice:meta.assistant_voice||prefs.voice, rate:Number(meta.assistant_rate??prefs.rate), volume:Number(meta.assistant_volume??prefs.volume), autoWake:false };
       persistPrefs();
     }
     renderPrefs(); const log = $('assistantMessages');
@@ -157,7 +157,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if ($('assistantHeading')) $('assistantHeading').textContent = 'Conversar con ' + prefs.name;
     if (log) addMessage('assistant', 'Hola. Soy ' + prefs.name + '. Puedo ayudarte a entender tus saldos, ingresos, gastos, movimientos y deudas. ¿Qué deseas consultar?');
     if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»';
-    if (prefs.autoWake && !document.hidden) setTimeout(() => { if (prefs.autoWake && !wakeEnabled) startWakeListening(); }, 1200);
+    prefs.autoWake = false;
   }
   if (!initialized) { setupEvents(); initialized = true; if ('speechSynthesis' in window) { refreshVoices(); window.speechSynthesis.onvoiceschanged = refreshVoices; } }
   return { onUserChanged, stop:stopRecognition, refreshVoices };
