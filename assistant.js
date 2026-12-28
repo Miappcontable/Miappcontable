@@ -75,13 +75,66 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     else { prefs.voice = list[0].name + '|' + list[0].lang; select.value = prefs.voice; persistPrefs(); }
   }
   function renderPrefs() { if ($('assistantName')) $('assistantName').value = prefs.name; if ($('assistantWakeWord')) $('assistantWakeWord').value = prefs.wakeWord; if ($('assistantRate')) $('assistantRate').value = String(prefs.rate); if ($('assistantVolume')) $('assistantVolume').value = String(prefs.volume); refreshVoices(); }
+  function renderActionProposal(action) {
+    awaitingActionConfirmation = true;
+    const log = $('assistantMessages'); if (!log) return;
+    const card = document.createElement('div'); card.className = 'assistant-message bot assistant-action-proposal';
+    const heading = document.createElement('b'); heading.textContent = 'Confirmar operación';
+    const summary = document.createElement('div'); summary.textContent = String(action.message || 'La asistente preparó una operación. Revisa los datos antes de confirmar.');
+    const details = document.createElement('pre'); details.style.whiteSpace = 'pre-wrap'; details.style.fontSize = '12px'; details.style.margin = '8px 0';
+    const fields = action.fields && typeof action.fields === 'object' ? action.fields : {};
+    details.textContent = Object.entries(fields).map(([k,v]) => k + ': ' + String(v ?? '')).join('\\n') || 'Se eliminará el registro seleccionado.';
+    const controls = document.createElement('div'); controls.className = 'actions';
+    const confirm = document.createElement('button'); confirm.type = 'button'; confirm.className = 'primary'; confirm.textContent = 'Confirmar';
+    const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'secondary'; cancel.textContent = 'Cancelar';
+    confirm.addEventListener('click', async () => {
+      confirm.disabled = true; cancel.disabled = true; setStatus('Aplicando la operación confirmada…');
+      try {
+        if (typeof window.mcAssistantExecuteAction !== 'function') throw new Error('La aplicación aún no tiene disponible el módulo de operaciones.');
+        const result = await window.mcAssistantExecuteAction(action);
+        awaitingActionConfirmation = false;
+        summary.textContent = result;
+        details.textContent = 'Operación procesada. Comprueba el estado de sincronización para confirmar que llegó a la nube.';
+        controls.remove();
+        if (conversationActive) speak(result, startConversationListening);
+      } catch (e) {
+        confirm.disabled = false; cancel.disabled = false; setStatus(e.message || 'No se pudo completar la operación.');
+        if (conversationActive) speak('No pude completar la operación. Puedes corregirla o cancelarla.');
+      }
+    });
+    cancel.addEventListener('click', () => {
+      awaitingActionConfirmation = false; controls.remove(); summary.textContent = 'Operación cancelada. No se realizaron cambios.';
+      if (conversationActive) speak('De acuerdo. No hice ningún cambio. ¿Necesitas algo más?', startConversationListening);
+      else setStatus('Operación cancelada.');
+    });
+    controls.append(confirm, cancel); card.append(heading, summary, details, controls); log.append(card); log.scrollTop = log.scrollHeight;
+  }
   async function sendMessage(raw, fromVoice = false) {
     const message = String(raw || '').trim(); if (!message || busy) return;
     const sb = getSupabase(), user = getUser(); if (!sb || !user) { setStatus('Inicia sesión para consultar tu contabilidad.'); return; }
     history.push({ role:'user', content:message }); history = history.slice(-10); addMessage('user', message); if ($('assistantInput')) $('assistantInput').value = '';
     setBusy(true); setStatus('Analizando tu contabilidad…');
     try {
-      const { data, error } = await sb.functions.invoke('miappcontable-ai', { body:{ message, context:currentContext(), history:history.slice(0,-1) } });
+      const actionIntent = /\\b(registra|registrar|anota|anotar|crea|crear|agrega|agregar|añade|anadir|elimina|eliminar|borra|borrar|modifica|modificar|actualiza|actualizar|corrige|corregir|abono|abona|paga|pagar)\\b/i.test(message);
+      if (actionIntent) {
+        const { data:planData, error:planError } = await sb.functions.invoke('miappcontable-ai', { body:{ mode:'action', message, context:currentContext() } });
+        if (planError) throw new Error(planError.message || 'No se pudo preparar la operación.');
+        const plan = planData?.action;
+        if (plan?.type === 'clarification' || plan?.type === 'none') {
+          const text = String(plan.message || 'Necesito un dato adicional para continuar.');
+          history.push({ role:'assistant', content:text }); history=history.slice(-10); addMessage('assistant',text); setStatus('Falta información para preparar la operación.');
+          if (fromVoice && conversationActive) speak(text, startConversationListening);
+          return;
+        }
+        if (plan?.type === 'action') {
+          const text = String(plan.message || 'Revisa esta operación y confirma si los datos son correctos.');
+          history.push({ role:'assistant', content:text }); history=history.slice(-10); addMessage('assistant',text); renderActionProposal(plan);
+          setStatus('Revisa la propuesta y pulsa Confirmar o Cancelar.');
+          if (fromVoice && conversationActive) speak('Preparé la operación. Revisa los datos en pantalla y pulsa Confirmar o Cancelar.');
+          return;
+        }
+      }
+      const { data, error } = await sb.functions.invoke('miappcontable-ai', { body:{ message, context:currentContext(), history:history.slice(-1,-1) } });
       if (error) throw new Error(error.message || 'No se pudo conectar con el asistente.');
       if (data?.error) throw new Error(data.error);
       const answer = String(data?.answer || '').trim(); if (!answer) throw new Error('El asistente no devolvió una respuesta.');
@@ -123,7 +176,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
 
   function startConversationListening() {
-    if (!conversationActive || document.hidden || busy) return;
+    if (!conversationActive || awaitingActionConfirmation || document.hidden || busy) return;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { conversationActive = false; setStatus('Tu navegador no admite dictado por voz. Puedes continuar por escrito.'); return; }
     try {
