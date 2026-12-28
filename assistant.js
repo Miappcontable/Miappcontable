@@ -18,7 +18,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   function currentContext() {
     const d = getData() || {}, accounts = Array.isArray(d.accounts) ? d.accounts : [], moves = Array.isArray(d.moves) ? d.moves : [];
     const debts = Array.isArray(d.debts) ? d.debts : [], payments = Array.isArray(d.payments) ? d.payments : [];
-    const month = new Date().toISOString().slice(0, 7), cents = n => Math.round((Number(n) || 0) * 100);
+    const month = new Date().toLocaleDateString('en-CA').slice(0, 7), cents = n => Math.round((Number(n) || 0) * 100);
     const balances = new Map(accounts.map(a => [a.id, cents(a.opening_balance)]));
     const add = (id, value) => { if (balances.has(id)) balances.set(id, balances.get(id) + value); };
     for (const m of moves) { const amount = cents(m.amount); if (m.movement_type === 'income') add(m.account_id, amount); else if (m.movement_type === 'expense') add(m.account_id, -amount); else if (m.movement_type === 'transfer') { add(m.account_id, -amount); add(m.destination_account_id, amount); } }
