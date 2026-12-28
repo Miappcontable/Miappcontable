@@ -4,7 +4,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
   const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
   let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
-  let busy = false, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null;
+  let busy = false, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null, conversationRetryTimer = null, conversationRetryCount = 0;
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
   const historyKey = () => storageKey() + '_conversation';
@@ -258,17 +258,25 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
 
   function startConversationListening() {
     if (!conversationActive || awaitingActionConfirmation || document.hidden || busy) return;
+    clearTimeout(conversationRetryTimer);
+    // Android/Chrome a veces libera el canal de audio unos instantes después de hablar.
+    conversationRetryTimer = setTimeout(startConversationListeningNow, 450);
+  }
+  function startConversationListeningNow() {
+    if (!conversationActive || awaitingActionConfirmation || document.hidden || busy || recognition) return;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { conversationActive = false; setStatus('Tu navegador no admite dictado por voz. Puedes continuar por escrito.'); return; }
     try {
-      const one = new SR(); recognition = one; one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; one.maxAlternatives = 1;
+      const one = new SR(); recognition = one; let receivedResult = false;
+      one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; one.maxAlternatives = 1;
       one.onresult = e => {
         const t = e.results?.[0]?.[0]?.transcript?.trim() || '';
         if (!t || !conversationActive) return;
+        receivedResult = true; conversationRetryCount = 0;
         if (awaitingMoreChoice) {
           awaitingMoreChoice = false;
           clearTimeout(postAnswerTimer);
-          if (/^(sí|si|claro|por supuesto|afirmativo)[.! ]*$/i.test(t)) { setTimeout(startConversationListening, 300); return; }
+          if (/^(sí|si|claro|por supuesto|afirmativo)[.! ]*$/i.test(t)) { startConversationListening(); return; }
           if (/^(no|no[, ]+gracias|muchas gracias|no gracias|hasta luego|adiós|adios|eso es todo)[.! ]*$/i.test(t)) {
             stopConversation();
             speak('Hasta luego.', () => setStatus('Conversación finalizada. El micrófono está desactivado.'));
@@ -286,15 +294,37 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           conversationActive = false; setStatus('Permite el micrófono en los permisos del navegador.');
         } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
-          conversationActive = false; setStatus('No se pudo reconocer la voz: ' + e.error);
+          setStatus('El micrófono tuvo una interrupción. Intentando escuchar de nuevo…');
         }
       };
-      one.onend = () => { if (recognition === one) recognition = null; };
+      one.onend = () => {
+        if (recognition === one) recognition = null;
+        // Si el navegador cerró la escucha sin captar voz, reintenta sin terminar la conversación.
+        if (conversationActive && !receivedResult && !busy && !awaitingActionConfirmation && !document.hidden) {
+          conversationRetryCount++;
+          if (conversationRetryCount <= 4) {
+            setStatus('No alcancé a escucharte. Vuelvo a activar el micrófono…');
+            startConversationListening();
+          } else {
+            conversationRetryCount = 0;
+            setStatus('El micrófono se interrumpió varias veces. Toca el círculo para continuar.');
+          }
+        } else if (receivedResult) conversationRetryCount = 0;
+      };
       one.start(); setStatus('Te escucho. Di «no, gracias» cuando quieras terminar.');
-    } catch (e) { conversationActive = false; setStatus('No se pudo iniciar el micrófono: ' + e.message); }
+    } catch (e) {
+      if (recognition) recognition = null;
+      if (conversationActive && conversationRetryCount < 4) {
+        conversationRetryCount++;
+        setStatus('Reactivando el micrófono…');
+        startConversationListening();
+      } else {
+        conversationActive = false; setStatus('No se pudo iniciar el micrófono: ' + e.message);
+      }
+    }
   }
   function stopConversation() {
-    conversationActive = false; awaitingActionConfirmation = false; awaitingMoreChoice = false; clearTimeout(postAnswerTimer);
+    conversationActive = false; awaitingActionConfirmation = false; awaitingMoreChoice = false; clearTimeout(postAnswerTimer); clearTimeout(conversationRetryTimer); conversationRetryCount = 0;
     try { recognition?.stop(); } catch {}
     recognition = null;
     if ($('assistantWakeToggle')) $('assistantWakeToggle').classList.remove('listening');
