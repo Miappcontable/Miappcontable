@@ -165,6 +165,24 @@ body.dark[data-palette] .secondary{background:var(--soft);border-color:var(--lin
 .assistant-config.hidden{display:none!important}
 @media(max-width:460px){.assistant-conversation{bottom:84px}.assistant-orb-fixed{bottom:12px}}
 
+
+/* Menú flotante de ajustes, compacto y desplegable hacia arriba */
+.settings-float-wrap{position:fixed;right:14px;bottom:14px;z-index:95}
+.settings-gear{width:54px;height:54px;border-radius:50%;border:1px solid var(--line,#cbd9d0);background:var(--accent,#176b4b);color:#fff;font-size:25px;display:grid;place-items:center;box-shadow:0 5px 20px #0003;transition:transform .2s,filter .2s}
+.settings-gear[aria-expanded="true"]{transform:rotate(35deg);filter:brightness(1.08)}
+.settings-flyout{position:absolute;right:0;bottom:64px;width:min(270px,calc(100vw - 28px));padding:9px;background:var(--panel,#fff);color:var(--ink,#17231f);border:1px solid var(--line,#d9e8df);border-radius:18px;box-shadow:0 12px 36px #0003;display:grid;gap:5px;transform-origin:bottom right;animation:settingsRise .18s ease-out}
+.settings-flyout.hidden{display:none!important}
+.settings-flyout-title{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#68766e);padding:5px 9px}
+.settings-flyout button{display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:10px;border:0;border-radius:12px;background:transparent;color:inherit}
+.settings-flyout button:active,.settings-flyout button:focus-visible{background:var(--soft,#eaf3ed);outline:0}
+.settings-flyout button>span:first-child{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:var(--soft,#eaf3ed);font-size:18px}
+.settings-flyout b,.settings-flyout small{display:block}
+.settings-flyout b{font-size:13px}.settings-flyout small{font-size:11px;color:var(--muted,#68766e);margin-top:2px}
+.settings-card.hidden{display:none!important}
+.settings-back{border:0;background:var(--soft,#eaf3ed);color:var(--ink,#17231f);border-radius:10px;padding:8px 11px;font-size:12px;font-weight:700;margin-bottom:13px}
+@keyframes settingsRise{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:460px){.settings-float-wrap{right:12px;bottom:12px}.settings-gear{width:50px;height:50px}.settings-flyout{bottom:60px}}
+
 </style>
 </head>
 <body>
@@ -203,7 +221,7 @@ body.dark[data-palette] .secondary{background:var(--soft);border-color:var(--lin
  </section>
  <div id="issues"></div>
  <nav id="nav">
-  <button class="active" data-tab="home">Resumen</button><button data-tab="moves">Movimientos</button><button data-tab="accounts">Cuentas</button><button data-tab="debts">Deudas</button><button data-tab="balance">Patrimonio</button><button data-tab="settings">Ajustes</button>
+  <button class="active" data-tab="home">Resumen</button><button data-tab="moves">Movimientos</button><button data-tab="accounts">Cuentas</button><button data-tab="debts">Deudas</button><button data-tab="balance">Patrimonio</button>
  </nav>
  <section id="home" class="tab">
   <div class="card"><h2>Acciones rápidas</h2><div class="actions"><button class="primary" onclick="showTab('moves');setMoveType('income')">＋ Ingreso</button><button class="primary" onclick="showTab('moves');setMoveType('expense')">− Gasto</button><button class="secondary" onclick="showTab('moves');setMoveType('transfer')">↔ Transferencia</button></div></div>
@@ -231,10 +249,10 @@ body.dark[data-palette] .secondary{background:var(--soft);border-color:var(--lin
   <div class="card"><h2>Cuentas registradas</h2><div id="accountList"></div></div>
  </section>
  <section id="settings" class="tab hidden">
-  <div class="card"><h2>Personalizar mi contabilidad</h2><label>Nombre de esta contabilidad</label><input id="ledgerName" maxlength="60" placeholder="Ej. Contabilidad del hogar"><button class="primary" id="saveLedgerName">Guardar nombre</button><p class="muted">El nombre se guarda en tu perfil de Supabase para que aparezca en tus dispositivos.</p></div>
-  <div class="card"><h2>Seguridad del dispositivo</h2><p class="muted">Usa la autenticación del teléfono o computador (huella, Face ID, PIN o método admitido por el sistema). Miappcontable no recibe ni guarda tu huella, rostro ni PIN.</p><div class="actions"><button class="primary" id="enableDeviceLock">Activar bloqueo del dispositivo</button><button class="danger" id="disableDeviceLock">Desactivar bloqueo</button></div><label for="lockTimeout">Bloqueo automático</label><select id="lockTimeout"><option value="0">Al salir o cambiar de aplicación</option><option value="1">Después de 1 minuto</option><option value="5">Después de 5 minutos</option><option value="15">Después de 15 minutos</option></select><p class="muted" id="securityStatus">Bloqueo desactivado en este dispositivo.</p></div>
-  <div class="card assistant-config hidden" id="assistantConfig">
-   <h2>Configuración del asistente</h2>
+  <div class="card settings-card" id="ledgerSettings"><button class="settings-back" type="button">‹ Menú de ajustes</button><h2>Mi contabilidad</h2><label>Nombre de esta contabilidad</label><input id="ledgerName" maxlength="60" placeholder="Ej. Contabilidad del hogar"><button class="primary" id="saveLedgerName">Guardar nombre</button><p class="muted">El nombre se guarda en tu perfil de Supabase para que aparezca en tus dispositivos.</p></div>
+  <div class="card settings-card" id="securitySettings"><button class="settings-back" type="button">‹ Menú de ajustes</button><h2>Seguridad del dispositivo</h2><p class="muted">Usa la autenticación del teléfono o computador (huella, Face ID, PIN o método admitido por el sistema). Miappcontable no recibe ni guarda tu huella, rostro ni PIN.</p><div class="actions"><button class="primary" id="enableDeviceLock">Activar bloqueo del dispositivo</button><button class="danger" id="disableDeviceLock">Desactivar bloqueo</button></div><label for="lockTimeout">Bloqueo automático</label><select id="lockTimeout"><option value="0">Al salir o cambiar de aplicación</option><option value="1">Después de 1 minuto</option><option value="5">Después de 5 minutos</option><option value="15">Después de 15 minutos</option></select><p class="muted" id="securityStatus">Bloqueo desactivado en este dispositivo.</p></div>
+  <div class="card assistant-config settings-card hidden" id="assistantConfig">
+   <button class="settings-back" type="button">‹ Menú de ajustes</button><h2>Configuración del asistente</h2>
    <div class="assistant-settings">
     <div><label for="assistantName">Nombre del asistente</label><input id="assistantName" maxlength="32" placeholder="Ej. Luna"></div>
     <div><label for="assistantWakeWord">Palabra para llamarlo</label><input id="assistantWakeWord" maxlength="32" placeholder="Asistente"></div>
@@ -245,8 +263,8 @@ body.dark[data-palette] .secondary{background:var(--soft);border-color:var(--lin
    <div class="assistant-controls"><button class="secondary" id="assistantSpeakTest" type="button">Escuchar prueba</button><button class="primary" id="assistantSavePrefs" type="button">Guardar preferencias</button></div>
    <p class="assistant-hint">Las voces y sus acentos dependen de las voces instaladas en Android o en el navegador. La escucha por palabra clave requiere permiso de micrófono y funciona mientras Miappcontable permanece abierta en primer plano; el navegador puede pausarla al cambiar de aplicación o bloquear el teléfono.</p>
   </div>
-  <div class="card"><h2>Apariencia</h2><p class="muted">Elige una combinación de color. El cambio se aplica a toda la aplicación y queda guardado en este dispositivo.</p><label for="appTheme">Tema visual</label><select id="appTheme"><option value="green-light">Verde original · Claro</option><option value="green-dark">Verde petróleo · Oscuro</option><option value="gold-light">Dorado · Claro</option><option value="gold-dark">Dorado · Oscuro</option><option value="silver-light">Plateado · Claro</option><option value="silver-dark">Plateado · Oscuro</option><option value="pink-light">Rosado · Claro</option><option value="pink-dark">Rosado · Oscuro</option><option value="blue-light">Azul · Claro</option><option value="blue-dark">Azul · Oscuro</option></select><div class="theme-preview" id="themePreview"><span>Vista previa</span><b>Miappcontable</b><button type="button" class="primary">Botón de ejemplo</button></div></div>
-  <div class="card"><h2>Informes</h2><p class="muted">Exporta los movimientos y saldos de tu propia contabilidad.</p><div class="actions"><button class="secondary" id="exportXlsx">Descargar Excel (.xlsx)</button><button class="secondary" id="exportCsv">Descargar CSV</button><button class="secondary" id="printReport">Imprimir / Guardar PDF</button></div></div>
+  <div class="card settings-card" id="themeSettings"><button class="settings-back" type="button">‹ Menú de ajustes</button><h2>Tema y apariencia</h2><p class="muted">Elige una combinación de color. El cambio se aplica a toda la aplicación y queda guardado en este dispositivo.</p><label for="appTheme">Tema visual</label><select id="appTheme"><option value="green-light">Verde original · Claro</option><option value="green-dark">Verde petróleo · Oscuro</option><option value="gold-light">Dorado · Claro</option><option value="gold-dark">Dorado · Oscuro</option><option value="silver-light">Plateado · Claro</option><option value="silver-dark">Plateado · Oscuro</option><option value="pink-light">Rosado · Claro</option><option value="pink-dark">Rosado · Oscuro</option><option value="blue-light">Azul · Claro</option><option value="blue-dark">Azul · Oscuro</option></select><div class="theme-preview" id="themePreview"><span>Vista previa</span><b>Miappcontable</b><button type="button" class="primary">Botón de ejemplo</button></div></div>
+  <div class="card settings-card" id="exportSettings"><button class="settings-back" type="button">‹ Menú de ajustes</button><h2>Exportar información</h2><p class="muted">Exporta los movimientos y saldos de tu propia contabilidad.</p><div class="actions"><button class="secondary" id="exportXlsx">Descargar Excel (.xlsx)</button><button class="secondary" id="exportCsv">Descargar CSV</button><button class="secondary" id="printReport">Imprimir / Guardar PDF</button></div></div>
  </section>
  <section id="debts" class="tab hidden">
   <div class="card"><h2>Registrar deuda o dinero por cobrar</h2><form id="debtForm">
@@ -257,6 +275,7 @@ body.dark[data-palette] .secondary{background:var(--soft);border-color:var(--lin
   </form></div><div class="card"><h2>Mis deudas y deudores</h2><div id="debtList"></div></div>
  </section>
  <section id="balance" class="tab hidden"><div class="card"><h2>Balance patrimonial</h2><div class="row"><span>Dinero en cuentas</span><b id="assetsCash">$0</b></div><div class="row"><span>Dinero por cobrar</span><b id="receivable">$0</b></div><div class="row"><span>Total de activos</span><b id="assetsTotal">$0</b></div><div class="row"><span>Deudas por pagar</span><b id="payable">$0</b></div><div class="row"><b>Patrimonio neto estimado</b><b id="netWorth">$0</b></div><p class="muted">Este balance incluye cuentas y deudas registradas. Los inmuebles y otros bienes se podrán agregar en una versión posterior.</p></div></section>
+ <div class="settings-float-wrap"><div class="settings-flyout hidden" id="settingsFlyout" aria-label="Menú de ajustes"><div class="settings-flyout-title">Ajustes</div><button type="button" data-settings-target="assistantConfig"><span>🎙️</span><span><b>Asistente</b><small>Voz y velocidad</small></span></button><button type="button" data-settings-target="themeSettings"><span>🎨</span><span><b>Tema</b><small>Colores y modo</small></span></button><button type="button" data-settings-target="exportSettings"><span>📊</span><span><b>Excel e informes</b><small>Exportar y guardar</small></span></button><button type="button" data-settings-target="securitySettings"><span>🔒</span><span><b>Seguridad</b><small>Bloqueo del dispositivo</small></span></button><button type="button" data-settings-target="ledgerSettings"><span>📒</span><span><b>Mi contabilidad</b><small>Nombre y perfil</small></span></button></div><button class="settings-gear" id="settingsGear" type="button" aria-label="Abrir ajustes" aria-expanded="false" title="Ajustes">⚙</button></div>
  <button class="assistant-orb assistant-orb-fixed" id="assistantWakeToggle" type="button" aria-label="Abrir asistente" title="Abrir asistente">◉</button>
 </section>
 <div id="globalMsg" class="notice hidden"></div>
@@ -497,6 +516,28 @@ function applyTheme(theme){const [palette,mode]=theme.includes('-')?theme.split(
 applyTheme(localStorage.getItem('mc_theme')||'green-light');
 $('appTheme')?.addEventListener('change',e=>applyTheme(e.target.value));
 $('assistantPanelClose')?.addEventListener('click',()=>{$('assistantConversation').classList.add('hidden');});
+
+$('settingsGear')?.addEventListener('click',()=>{
+ const menu=$('settingsFlyout'),open=menu.classList.contains('hidden');
+ menu.classList.toggle('hidden',!open);$('settingsGear').setAttribute('aria-expanded',String(open));
+});
+document.querySelectorAll('[data-settings-target]').forEach(btn=>btn.addEventListener('click',()=>{
+ const target=btn.dataset.settingsTarget;
+ showTab('settings');
+ document.querySelectorAll('#settings .settings-card').forEach(card=>card.classList.toggle('hidden',card.id!==target));
+ $('settingsFlyout').classList.add('hidden');$('settingsGear').setAttribute('aria-expanded','false');
+ $('settings').scrollIntoView({behavior:'smooth',block:'start'});
+}));
+document.querySelectorAll('.settings-back').forEach(btn=>btn.addEventListener('click',()=>{
+ document.querySelectorAll('#settings .settings-card').forEach(card=>card.classList.add('hidden'));
+ $('settingsFlyout').classList.remove('hidden');$('settingsGear').setAttribute('aria-expanded','true');
+}));
+document.addEventListener('click',e=>{
+ if(!$('settingsFlyout')?.classList.contains('hidden')&&!e.target.closest('.settings-float-wrap')){
+  $('settingsFlyout').classList.add('hidden');$('settingsGear').setAttribute('aria-expanded','false');
+ }
+});
+
 $('assistantWakeToggle')?.addEventListener('click',()=>{showTab('assistant');$('assistantConversation').classList.remove('hidden');});
 $('enableDeviceLock').onclick=registerDeviceLock;
 $('disableDeviceLock').onclick=()=>{if(!user)return;localStorage.removeItem(lockKey(user.id));clearTimeout(lockTimer);updateSecurityStatus();notice('Bloqueo desactivado en este dispositivo.')};
