@@ -110,10 +110,37 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       recognition.start();
     } catch (e) { stopRecognition(); setStatus('No se pudo activar el micrófono: ' + e.message); }
   }
+
+  function activateFromOrb() {
+    if (!getUser()) { setStatus('Inicia sesión para activar el asistente.'); return; }
+    const day = new Date().toLocaleDateString('en-CA');
+    const greetingKey = storageKey() + '_greeting_day';
+    const firstToday = localStorage.getItem(greetingKey) !== day;
+    const greeting = firstToday
+      ? 'Hola. Soy tu asistente contable. Estoy listo para ayudarte. ¿En qué puedo ayudarte?'
+      : 'Soy tu asistente contable. ¿En qué puedo ayudarte?';
+    if (firstToday) localStorage.setItem(greetingKey, day);
+    showOrbListeningStatus();
+    speak(greeting);
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { setStatus('Tu navegador no admite dictado por voz. Desliza el botón hacia arriba para escribir.'); return; }
+    try {
+      const one = new SR(); one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; one.maxAlternatives = 1;
+      one.onresult = e => { const t = e.results?.[0]?.[0]?.transcript?.trim(); if (t) sendMessage(t, true); };
+      one.onerror = e => setStatus(e.error === 'not-allowed' ? 'Permite el micrófono en los permisos del navegador.' : 'No se pudo reconocer la voz: ' + e.error);
+      one.onend = () => { if (!busy) setStatus('Puedes tocar el círculo para hablar de nuevo o deslizarlo hacia arriba para abrir el chat.'); };
+      const wait = firstToday ? 1900 : 1100;
+      setTimeout(() => { try { one.start(); setStatus('Te escucho. Habla ahora.'); } catch (e) { setStatus('No se pudo iniciar el micrófono: ' + e.message); } }, wait);
+    } catch (e) { setStatus('No se pudo iniciar el micrófono: ' + e.message); }
+  }
+  function showOrbListeningStatus() {
+    const orb = $('assistantWakeToggle');
+    if (orb) { orb.classList.add('listening'); setTimeout(() => orb.classList.remove('listening'), 1800); }
+  }
   function speakSample() { speak('Hola. Soy ' + prefs.name + '. Puedo ayudarte a revisar tus cuentas, ingresos, gastos y deudas.'); }
   function setupEvents() {
     $('assistantForm')?.addEventListener('submit', e => { e.preventDefault(); sendMessage($('assistantInput').value, false); });
-    $('assistantWakeToggle')?.addEventListener('click', startWakeListening);
+    $('assistantWakeToggle')?.addEventListener('click', activateFromOrb);
     $('assistantSpeakTest')?.addEventListener('click', speakSample);
     $('assistantStopVoice')?.addEventListener('click', () => { window.speechSynthesis?.cancel(); stopRecognition(); });
     $('assistantTalk')?.addEventListener('click', () => {
@@ -155,7 +182,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     renderPrefs(); const log = $('assistantMessages');
     if (log) log.innerHTML = '';
     if ($('assistantHeading')) $('assistantHeading').textContent = 'Conversar con ' + prefs.name;
-    if (log) addMessage('assistant', 'Hola. Soy ' + prefs.name + '. Puedo ayudarte a entender tus saldos, ingresos, gastos, movimientos y deudas. ¿Qué deseas consultar?');
+    if (log) addMessage('assistant', 'Toca el círculo para hablar. Deslízalo hacia arriba para abrir el chat escrito.');
     if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.remove('listening'); $('assistantWakeToggle').setAttribute('aria-label','Activar asistente'); $('assistantWakeToggle').title='Activar escucha «' + prefs.wakeWord + '»'; }
     prefs.autoWake = false;
   }
