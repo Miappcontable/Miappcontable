@@ -616,7 +616,7 @@ let orbTouchStartY=null,orbSuppressClick=false;
 $('assistantWakeToggle')?.addEventListener('touchstart',e=>{orbTouchStartY=e.touches[0]?.clientY??null;},{passive:true});
 $('assistantWakeToggle')?.addEventListener('touchend',e=>{
  if(orbTouchStartY===null)return;const dy=e.changedTouches[0].clientY-orbTouchStartY;orbTouchStartY=null;
- if(Math.abs(dy)>42){orbSuppressClick=true;$('assistantConversation').classList.toggle('hidden',dy>0);setTimeout(()=>orbSuppressClick=false,450);}
+ if(Math.abs(dy)>42){orbSuppressClick=true;window.__orbSuppressClick=true;$('assistantConversation').classList.toggle('hidden',dy>0);setTimeout(()=>{orbSuppressClick=false;window.__orbSuppressClick=false;},450);}
  },{passive:true});
 $('assistantWakeToggle')?.addEventListener('click',e=>{if(orbSuppressClick){e.preventDefault();return;}});
 $('quickAddButton')?.addEventListener('click',()=>{$('quickAddMenu').classList.toggle('hidden');});
