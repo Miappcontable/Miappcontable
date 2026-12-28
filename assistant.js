@@ -130,6 +130,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       prefs.wakeWord = $('assistantWakeWord').value.trim().toLowerCase().slice(0,32) || 'asistente';
       prefs.voice = $('assistantVoice').value || prefs.voice; prefs.rate = Number($('assistantRate').value) || 1; prefs.volume = Number($('assistantVolume').value);
       persistPrefs();
+      if ($('assistantHeading')) $('assistantHeading').textContent = 'Conversar con ' + prefs.name;
       try {
         const sb = getSupabase();
         if (sb) { const { error } = await sb.auth.updateUser({ data:{ assistant_name:prefs.name, assistant_wake_word:prefs.wakeWord, assistant_voice:prefs.voice, assistant_rate:prefs.rate, assistant_volume:prefs.volume, assistant_auto_wake:prefs.autoWake } }); if (error) throw error; }
