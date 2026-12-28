@@ -4,7 +4,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
   const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
   let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
-  let busy = false, initialized = false, voices = [];
+  let busy = false, initialized = false, voices = [], conversationActive = false;
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
   const setStatus = text => { const el = $('assistantStatus'); if (el) el.textContent = text; };
@@ -55,12 +55,14 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   function cleanForSpeech(text) {
     return String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`#>~]/g, '').replace(/\s+/g, ' ').trim();
   }
-  function speak(text) {
+  function speak(text, onDone) {
     text = cleanForSpeech(text);
-    if (!('speechSynthesis' in window) || !text) return;
+    if (!('speechSynthesis' in window) || !text) { onDone?.(); return; }
     window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = prefs.lang || 'es-CO'; utterance.rate = Number(prefs.rate) || 1; utterance.volume = Number(prefs.volume);
-    const voice = selectedVoice(); if (voice) { utterance.voice = voice; utterance.lang = voice.lang; } window.speechSynthesis.speak(utterance);
+    const voice = selectedVoice(); if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
+    let finished = false; const finish = () => { if (!finished) { finished = true; onDone?.(); } };
+    utterance.onend = finish; utterance.onerror = finish; window.speechSynthesis.speak(utterance);
   }
   function refreshVoices() {
     if (!('speechSynthesis' in window)) { setStatus('Este navegador no ofrece voces habladas. Puedes usar el chat escrito.'); return; }
@@ -83,9 +85,13 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       if (data?.error) throw new Error(data.error);
       const answer = String(data?.answer || '').trim(); if (!answer) throw new Error('El asistente no devolvió una respuesta.');
       history.push({ role:'assistant', content:answer }); history = history.slice(-10); addMessage('assistant', answer); setStatus('Respuesta lista.');
-      if (fromVoice || $('assistantSpeak')?.checked) speak(answer);
-    } catch (e) { const msg = e.message || 'Error al consultar el asistente.'; addMessage('assistant', 'No pude completar la consulta: ' + msg); setStatus(msg); }
-    finally { setBusy(false); }
+      if (fromVoice && conversationActive) speak(answer + ' ¿Necesitas algo más?', startConversationListening);
+      else if (fromVoice || $('assistantSpeak')?.checked) speak(answer);
+    } catch (e) {
+      const msg = e.message || 'Error al consultar el asistente.';
+      addMessage('assistant', 'No pude completar la consulta: ' + msg); setStatus(msg);
+      if (fromVoice && conversationActive) speak('No pude completar la consulta. ¿Necesitas algo más?', startConversationListening);
+    } finally { setBusy(false); }
   }
   function stopRecognition() {
     wakeEnabled = false; awaitingWakeAnswer = false; prefs.autoWake = false; persistPrefs(); const sb = getSupabase(); if (sb && getUser()) sb.auth.updateUser({ data:{ assistant_auto_wake:false } }).catch(()=>{}); try { recognition?.stop(); } catch {} recognition = null;
@@ -115,30 +121,47 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     } catch (e) { stopRecognition(); setStatus('No se pudo activar el micrófono: ' + e.message); }
   }
 
+  function startConversationListening() {
+    if (!conversationActive || document.hidden || busy) return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { conversationActive = false; setStatus('Tu navegador no admite dictado por voz. Puedes continuar por escrito.'); return; }
+    try {
+      const one = new SR(); recognition = one; one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; one.maxAlternatives = 1;
+      one.onresult = e => {
+        const t = e.results?.[0]?.[0]?.transcript?.trim() || '';
+        if (!t || !conversationActive) return;
+        if (/^(no[, ]+gracias|muchas gracias|no gracias|hasta luego|adiós|adios|eso es todo)[.! ]*$/i.test(t)) {
+          conversationActive = false;
+          speak('Hasta luego.', () => setStatus('Conversación finalizada. El micrófono está desactivado.'));
+          return;
+        }
+        sendMessage(t, true);
+      };
+      one.onerror = e => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          conversationActive = false; setStatus('Permite el micrófono en los permisos del navegador.');
+        } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+          conversationActive = false; setStatus('No se pudo reconocer la voz: ' + e.error);
+        }
+      };
+      one.onend = () => { if (recognition === one) recognition = null; };
+      one.start(); setStatus('Te escucho. Di «no, gracias» cuando quieras terminar.');
+    } catch (e) { conversationActive = false; setStatus('No se pudo iniciar el micrófono: ' + e.message); }
+  }
+  function stopConversation() {
+    conversationActive = false;
+    try { recognition?.stop(); } catch {}
+    recognition = null;
+    if ($('assistantWakeToggle')) $('assistantWakeToggle').classList.remove('listening');
+    setStatus('Conversación detenida. El micrófono está desactivado.');
+  }
   function activateFromOrb() {
     if (!getUser()) { setStatus('Inicia sesión para activar el asistente.'); return; }
+    if (conversationActive) { stopConversation(); window.speechSynthesis?.cancel(); return; }
+    conversationActive = true;
     const greeting = 'Hola, ¿en qué te puedo ayudar?';
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const listen = () => {
-      if (!SR) { setStatus('Tu navegador no admite dictado por voz. Desliza el botón hacia arriba para abrir el chat.'); return; }
-      try {
-        const one = new SR(); one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; one.maxAlternatives = 1;
-        one.onresult = e => { const t = e.results?.[0]?.[0]?.transcript?.trim(); if (t) sendMessage(t, true); };
-        one.onerror = e => setStatus(e.error === 'not-allowed' ? 'Permite el micrófono en los permisos del navegador.' : 'No se pudo reconocer la voz: ' + e.error);
-        one.onend = () => { if (!busy) setStatus('Toca el círculo cuando quieras hacer otra consulta.'); };
-        one.start(); setStatus('Te escucho.');
-      } catch (e) { setStatus('No se pudo iniciar el micrófono: ' + e.message); }
-    };
     showOrbListeningStatus();
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(greeting);
-      utterance.lang = prefs.lang || 'es-CO'; utterance.rate = Number(prefs.rate) || 1; utterance.volume = Number(prefs.volume);
-      const voice = selectedVoice(); if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
-      utterance.onend = listen;
-      utterance.onerror = listen;
-      window.speechSynthesis.speak(utterance);
-    } else listen();
+    speak(greeting, startConversationListening);
   }
   function showOrbListeningStatus() {
     const orb = $('assistantWakeToggle');
@@ -149,7 +172,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     $('assistantForm')?.addEventListener('submit', e => { e.preventDefault(); sendMessage($('assistantInput').value, false); });
     $('assistantWakeToggle')?.addEventListener('click',()=>{if(window.__orbSuppressClick)return;activateFromOrb();});
     $('assistantSpeakTest')?.addEventListener('click', speakSample);
-    $('assistantStopVoice')?.addEventListener('click', () => { window.speechSynthesis?.cancel(); stopRecognition(); });
+    $('assistantStopVoice')?.addEventListener('click', () => { window.speechSynthesis?.cancel(); stopConversation(); stopRecognition(); });
     $('assistantTalk')?.addEventListener('click', () => {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) return setStatus('El navegador no admite dictado por voz. Escribe tu pregunta.');
