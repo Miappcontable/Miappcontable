@@ -3,6 +3,12 @@
 const DB='miappcontable';
 export const TABLES=['accounts','movements','debts','debt_payments'];
 export const FIELDS=['movement_type','account_id','destination_account_id','amount','occurred_on','concept','notes'];
+const FIELDS_BY_TABLE={
+ accounts:['name','account_type','opening_balance','is_active'],
+ movements:FIELDS,
+ debts:['debt_type','counterparty','concept','original_amount','start_date','due_date','notes'],
+ debt_payments:['debt_id','account_id','amount','payment_date','notes']
+};
 const CRITICAL=FIELDS.slice(0,5);
 const empty=()=>Object.fromEntries(TABLES.map(t=>[t,[]]));
 let dbp;
@@ -96,13 +102,21 @@ async function send(sb,op){
     const {data}=check(await sb.from(op.table).select('*').eq('id',op.id).single());
     return done(op,data);
   }
-  let version=op.base.version??1,patch=pick(op.row,FIELDS);
+  const fields=FIELDS_BY_TABLE[op.table];
+  if(!fields)throw new Error('Tipo de registro no admitido para modificar.');
+  if(op.table!=='movements'){
+    const patch=pick(op.row,fields);
+    const {data}=check(await sb.from(op.table).update(patch).eq('id',op.id).select());
+    if(data?.length)return done(op,data[0]);
+    throw new Error('No se pudo modificar el registro. Comprueba que exista y que tengas permiso.');
+  }
+  let version=op.base.version??1,patch=pick(op.row,fields);
   for(let attempt=0;attempt<3;attempt++){
     const {data}=check(await sb.from(op.table).update(patch).eq('id',op.id).eq('version',version).select());
     if(data.length)return done(op,data[0]);
     const {data:now}=check(await sb.from(op.table).select('*').eq('id',op.id).maybeSingle());
     if(!now)throw new Error('El movimiento ya no existe en la nube.');
-    const mine=FIELDS.filter(f=>!same(f,op.row[f],op.base[f])),theirs=FIELDS.filter(f=>!same(f,now[f],op.base[f]));
+    const mine=fields.filter(f=>!same(f,op.row[f],op.base[f])),theirs=fields.filter(f=>!same(f,now[f],op.base[f]));
     if(mine.every(f=>same(f,now[f],op.row[f])))return done(op,now);
     const unsafe=[...mine,...theirs].some(f=>CRITICAL.includes(f))||mine.some(f=>theirs.includes(f)&&!same(f,now[f],op.row[f]));
     if(unsafe)return saveOp({...op,status:'conflict',remote:now,error:'Se modificó en otro dispositivo.'});
