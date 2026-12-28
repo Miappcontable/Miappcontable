@@ -94,7 +94,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     const fields = action.fields && typeof action.fields === 'object' ? action.fields : {};
     const labels = {movement_type:'Tipo',account_id:'Cuenta',destination_account_id:'Cuenta destino',concept:'Concepto',amount:'Valor',occurred_on:'Fecha',notes:'Observaciones',name:'Nombre',account_type:'Tipo de cuenta',opening_balance:'Saldo inicial',debt_type:'Tipo de deuda',counterparty:'Persona',original_amount:'Valor inicial',start_date:'Fecha',due_date:'Vencimiento',debt_id:'Deuda',payment_date:'Fecha del abono'};
     const ctx = currentContext(), accountName = id => ctx.cuentas.find(a=>a.id===id)?.cuenta || 'Cuenta seleccionada';
-    const fmt = v => new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(v)||0).replace(/\\bCOP\\b/g,'pesos');
+    const fmt = v => new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(v)||0).replace('COP','pesos');
     const listByEntity = {movement:ctx.movimientos_recientes,account:ctx.cuentas,debt:ctx.deudas,debt_payment:ctx.abonos};
     const target = (listByEntity[action.entity] || []).find(x=>x.id===action.target_id);
     let targetText = '';
