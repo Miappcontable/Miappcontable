@@ -4,7 +4,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
   const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
   let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
-  let busy = false, initialized = false, voices = [], conversationActive = false;
+  let busy = false, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false;
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
   const setStatus = text => { const el = $('assistantStatus'); if (el) el.textContent = text; };
@@ -24,7 +24,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     for (const m of moves) { const amount = cents(m.amount); if (m.movement_type === 'income') add(m.account_id, amount); else if (m.movement_type === 'expense') add(m.account_id, -amount); else if (m.movement_type === 'transfer') { add(m.account_id, -amount); add(m.destination_account_id, amount); } }
     for (const p of payments) { const debt = debts.find(d => d.id === p.debt_id); if (debt) add(p.account_id, debt.debt_type === 'receivable' ? cents(p.amount) : -cents(p.amount)); }
     const debtPaid = new Map(); for (const p of payments) debtPaid.set(p.debt_id, (debtPaid.get(p.debt_id) || 0) + cents(p.amount));
-    const debtRows = debts.map(d => ({ tipo: d.debt_type === 'receivable' ? 'por cobrar' : 'por pagar', persona: d.counterparty, concepto: d.concept, valor_inicial_cop: Number(d.original_amount) || 0, abonado_cop: (debtPaid.get(d.id) || 0) / 100, pendiente_cop: Math.max(0, cents(d.original_amount) - (debtPaid.get(d.id) || 0)) / 100, vencimiento: d.due_date || null }));
+    const debtRows = debts.map(d => ({ id:d.id, tipo: d.debt_type === 'receivable' ? 'por cobrar' : 'por pagar', persona: d.counterparty, concepto: d.concept, valor_inicial_cop: Number(d.original_amount) || 0, abonado_cop: (debtPaid.get(d.id) || 0) / 100, pendiente_cop: Math.max(0, cents(d.original_amount) - (debtPaid.get(d.id) || 0)) / 100, vencimiento: d.due_date || null }));
     const monthMoves = moves.filter(m => String(m.occurred_on || '').startsWith(month));
     const income = monthMoves.filter(m => m.movement_type === 'income').reduce((s,m)=>s+Number(m.amount||0),0);
     const expense = monthMoves.filter(m => m.movement_type === 'expense').reduce((s,m)=>s+Number(m.amount||0),0);
@@ -46,10 +46,11 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       }
       return [...grouped].map(([concepto,total_cop])=>({concepto,total_cop})).sort((a,b)=>b.total_cop-a.total_cop).slice(0,25);
     };
-    const accountRows = accounts.map(a => ({ cuenta: a.name, tipo: a.account_type, saldo_cop: (balances.get(a.id) || 0) / 100 }));
-    const recent = [...moves].sort((a,b)=>String(b.occurred_on||'').localeCompare(String(a.occurred_on||''))).slice(0,40).map(m=>({ fecha:m.occurred_on, tipo:m.movement_type, concepto:m.concept, valor_cop:Number(m.amount)||0, cuenta:accounts.find(a=>a.id===m.account_id)?.name||'', cuenta_destino:accounts.find(a=>a.id===m.destination_account_id)?.name||'', observaciones:m.notes||'' }));
+    const accountRows = accounts.map(a => ({ id:a.id, cuenta: a.name, tipo: a.account_type, saldo_cop: (balances.get(a.id) || 0) / 100 }));
+    const recent = [...moves].sort((a,b)=>String(b.occurred_on||'').localeCompare(String(a.occurred_on||''))).slice(0,80).map(m=>({ id:m.id, fecha:m.occurred_on, tipo:m.movement_type, concepto:m.concept, valor_cop:Number(m.amount)||0, cuenta:accounts.find(a=>a.id===m.account_id)?.name||'', cuenta_id:m.account_id, cuenta_destino:accounts.find(a=>a.id===m.destination_account_id)?.name||'', cuenta_destino_id:m.destination_account_id, observaciones:m.notes||'' }));
     const pending = moves.filter(m => m._state).length + accounts.filter(a => a._state).length + debts.filter(d => d._state).length;
-    return { contabilidad:getLedgerName?.()||'Miappcontable', moneda:'COP', fecha_consulta:new Date().toLocaleDateString('es-CO'), saldo_total_cop:accountRows.reduce((s,a)=>s+a.saldo_cop,0), ingresos_mes_cop:income, gastos_mes_cop:expense, resultado_mes_cop:income-expense, resumen_mensual:[...monthly.values()].sort((a,b)=>a.mes.localeCompare(b.mes)), gastos_por_concepto_mes:byConcept('expense'), ingresos_por_concepto_mes:byConcept('income'), cuentas:accountRows, deudas:debtRows, cantidad_total_movimientos:moves.length, movimientos_recientes:recent, registros_pendientes_de_sincronizar:pending };
+    const paymentRows = payments.slice(0,80).map(p=>({id:p.id,deuda_id:p.debt_id,cuenta_id:p.account_id,valor_cop:Number(p.amount)||0,fecha:p.payment_date,observaciones:p.notes||''}));
+    return { contabilidad:getLedgerName?.()||'Miappcontable', moneda:'COP', fecha_consulta:new Date().toLocaleDateString('es-CO'), saldo_total_cop:accountRows.reduce((s,a)=>s+a.saldo_cop,0), ingresos_mes_cop:income, gastos_mes_cop:expense, resultado_mes_cop:income-expense, resumen_mensual:[...monthly.values()].sort((a,b)=>a.mes.localeCompare(b.mes)), gastos_por_concepto_mes:byConcept('expense'), ingresos_por_concepto_mes:byConcept('income'), cuentas:accountRows, deudas:debtRows, abonos:paymentRows, cantidad_total_movimientos:moves.length, movimientos_recientes:recent, registros_pendientes_de_sincronizar:pending };
   }
   function selectedVoice() { return voices.find(v => v.name + '|' + v.lang === prefs.voice) || voices.find(v => /^es(-|_)/i.test(v.lang)) || null; }
   function cleanForSpeech(text) {
