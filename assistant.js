@@ -115,7 +115,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     history.push({ role:'user', content:message }); history = history.slice(-10); addMessage('user', message); if ($('assistantInput')) $('assistantInput').value = '';
     setBusy(true); setStatus('Analizando tu contabilidad…');
     try {
-      const actionIntent = /\\b(registra|registrar|anota|anotar|crea|crear|agrega|agregar|añade|anadir|elimina|eliminar|borra|borrar|modifica|modificar|actualiza|actualizar|corrige|corregir|abono|abona|paga|pagar)\\b/i.test(message);
+      const actionIntent = /\b(registra|registrar|anota|anotar|crea|crear|agrega|agregar|añade|anadir|elimina|eliminar|borra|borrar|modifica|modificar|actualiza|actualizar|corrige|corregir|abono|abona|paga|pagar)\b/i.test(message);
       if (actionIntent) {
         const { data:planData, error:planError } = await sb.functions.invoke('miappcontable-ai', { body:{ mode:'action', message, context:currentContext() } });
         if (planError) throw new Error(planError.message || 'No se pudo preparar la operación.');
