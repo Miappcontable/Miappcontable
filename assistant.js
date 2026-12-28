@@ -89,12 +89,12 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     const log = $('assistantMessages'); if (!log) return;
     const card = document.createElement('div'); card.className = 'assistant-message bot assistant-action-proposal';
     const heading = document.createElement('b'); heading.textContent = 'Confirmar operación';
-    const summary = document.createElement('div'); summary.textContent = String(action.message || 'La asistente preparó una operación. Revisa los datos antes de confirmar.');
+    const summary = document.createElement('div'); summary.textContent = String(action.message || 'Revisa la operación antes de confirmar.');
     const details = document.createElement('pre'); details.style.whiteSpace = 'pre-wrap'; details.style.fontSize = '12px'; details.style.margin = '8px 0';
     const fields = action.fields && typeof action.fields === 'object' ? action.fields : {};
     const labels = {movement_type:'Tipo',account_id:'Cuenta',destination_account_id:'Cuenta destino',concept:'Concepto',amount:'Valor',occurred_on:'Fecha',notes:'Observaciones',name:'Nombre',account_type:'Tipo de cuenta',opening_balance:'Saldo inicial',debt_type:'Tipo de deuda',counterparty:'Persona',original_amount:'Valor inicial',start_date:'Fecha',due_date:'Vencimiento',debt_id:'Deuda',payment_date:'Fecha del abono'};
     const ctx = currentContext(), accountName = id => ctx.cuentas.find(a=>a.id===id)?.cuenta || 'Cuenta seleccionada';
-    const fmt = v => new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(v)||0);
+    const fmt = v => new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(v)||0).replace(/\\bCOP\\b/g,'pesos');
     const listByEntity = {movement:ctx.movimientos_recientes,account:ctx.cuentas,debt:ctx.deudas,debt_payment:ctx.abonos};
     const target = (listByEntity[action.entity] || []).find(x=>x.id===action.target_id);
     let targetText = '';
@@ -116,27 +116,59 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     const controls = document.createElement('div'); controls.className = 'actions';
     const confirm = document.createElement('button'); confirm.type = 'button'; confirm.className = 'primary'; confirm.textContent = 'Confirmar';
     const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'secondary'; cancel.textContent = 'Cancelar';
-    confirm.addEventListener('click', async () => {
-      confirm.disabled = true; cancel.disabled = true; setStatus('Aplicando la operación confirmada…');
+    let processing = false;
+    const finishConfirmation = async yes => {
+      if (processing || !awaitingActionConfirmation) return;
+      if (!yes) {
+        awaitingActionConfirmation = false; controls.remove();
+        summary.textContent = 'Operación cancelada. No se realizaron cambios.';
+        if (conversationActive) speak('De acuerdo. No hice ningún cambio. ¿Necesitas algo más?', startConversationListening);
+        else setStatus('Operación cancelada.');
+        return;
+      }
+      processing = true; confirm.disabled = true; cancel.disabled = true; setStatus('Aplicando la operación confirmada…');
       try {
         if (typeof window.mcAssistantExecuteAction !== 'function') throw new Error('La aplicación aún no tiene disponible el módulo de operaciones.');
         const result = await window.mcAssistantExecuteAction(action);
-        awaitingActionConfirmation = false;
-        summary.textContent = result;
+        awaitingActionConfirmation = false; summary.textContent = result;
         details.textContent = 'Operación procesada. Comprueba el estado de sincronización para confirmar que llegó a la nube.';
         controls.remove();
         if (conversationActive) speak(result, startConversationListening);
       } catch (e) {
-        confirm.disabled = false; cancel.disabled = false; setStatus(e.message || 'No se pudo completar la operación.');
-        if (conversationActive) speak('No pude completar la operación. Puedes corregirla o cancelarla.');
+        processing = false; confirm.disabled = false; cancel.disabled = false; setStatus(e.message || 'No se pudo completar la operación.');
+        if (conversationActive) speak('No pude completar la operación. Puedes corregirla o cancelarla.', startConversationListening);
       }
-    });
-    cancel.addEventListener('click', () => {
-      awaitingActionConfirmation = false; controls.remove(); summary.textContent = 'Operación cancelada. No se realizaron cambios.';
-      if (conversationActive) speak('De acuerdo. No hice ningún cambio. ¿Necesitas algo más?', startConversationListening);
-      else setStatus('Operación cancelada.');
-    });
+    };
+    confirm.addEventListener('click', () => finishConfirmation(true));
+    cancel.addEventListener('click', () => finishConfirmation(false));
     controls.append(confirm, cancel); card.append(heading, summary, details, controls); log.append(card); log.scrollTop = log.scrollHeight;
+    if (conversationActive) {
+      const question = 'Te repito lo que entendí: ' + cleanForSpeech(action.message || 'Esta es la operación que preparé.') + '. ¿Confirmas que realice esta operación? Di sí para confirmar o no para cancelar.';
+      speak(question, startActionConfirmationListening);
+    }
+    function startActionConfirmationListening() {
+      if (!conversationActive || !awaitingActionConfirmation || document.hidden) return;
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { setStatus('No se pudo activar la confirmación por voz. Usa los botones Confirmar o Cancelar.'); return; }
+      try {
+        const one = new SR(); recognition = one; one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; one.maxAlternatives = 1;
+        setStatus('Esperando tu confirmación por voz: di sí o no.');
+        one.onresult = e => {
+          const answer = (e.results?.[0]?.[0]?.transcript || '').trim().toLowerCase();
+          if (/^(sí|si|sí confirmo|si confirmo|confirmo|confirmar|acepto|de acuerdo|correcto|hazlo|adelante)[.! ]*$/.test(answer)) finishConfirmation(true);
+          else if (/^(no|no confirmo|cancelar|cancela|no lo hagas|mejor no)[.! ]*$/.test(answer)) finishConfirmation(false);
+          else {
+            setStatus('No entendí la respuesta. La operación sigue sin ejecutarse.');
+            speak('No entendí. Di sí para confirmar o no para cancelar.', startActionConfirmationListening);
+          }
+        };
+        one.onerror = e => {
+          if (e.error !== 'no-speech' && e.error !== 'aborted') setStatus('No pude escuchar la confirmación. Usa los botones Confirmar o Cancelar.');
+        };
+        one.onend = () => { if (recognition === one) recognition = null; };
+        one.start();
+      } catch { setStatus('No se pudo iniciar el micrófono. Usa los botones Confirmar o Cancelar.'); }
+    }
   }
   async function sendMessage(raw, fromVoice = false) {
     const message = String(raw || '').trim(); if (!message || busy) return;
