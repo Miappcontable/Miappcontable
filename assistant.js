@@ -85,14 +85,25 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     const fields = action.fields && typeof action.fields === 'object' ? action.fields : {};
     const labels = {movement_type:'Tipo',account_id:'Cuenta',destination_account_id:'Cuenta destino',concept:'Concepto',amount:'Valor',occurred_on:'Fecha',notes:'Observaciones',name:'Nombre',account_type:'Tipo de cuenta',opening_balance:'Saldo inicial',debt_type:'Tipo de deuda',counterparty:'Persona',original_amount:'Valor inicial',start_date:'Fecha',due_date:'Vencimiento',debt_id:'Deuda',payment_date:'Fecha del abono'};
     const ctx = currentContext(), accountName = id => ctx.cuentas.find(a=>a.id===id)?.cuenta || 'Cuenta seleccionada';
-    details.textContent = Object.entries(fields).map(([k,v]) => {
+    const fmt = v => new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(v)||0);
+    const listByEntity = {movement:ctx.movimientos_recientes,account:ctx.cuentas,debt:ctx.deudas,debt_payment:ctx.abonos};
+    const target = (listByEntity[action.entity] || []).find(x=>x.id===action.target_id);
+    let targetText = '';
+    if (target && action.operation !== 'create') {
+      if (action.entity === 'movement') targetText = 'Registro actual: ' + ({income:'Ingreso',expense:'Gasto',transfer:'Transferencia'})[target.tipo] + ' · ' + target.concepto + ' · ' + fmt(target.valor_cop) + ' · ' + target.fecha + ' · ' + target.cuenta;
+      else if (action.entity === 'account') targetText = 'Cuenta seleccionada: ' + target.cuenta + ' · saldo ' + fmt(target.saldo_cop);
+      else if (action.entity === 'debt') targetText = 'Deuda seleccionada: ' + target.persona + ' · ' + target.concepto + ' · pendiente ' + fmt(target.pendiente_cop);
+      else if (action.entity === 'debt_payment') targetText = 'Abono seleccionado: ' + fmt(target.valor_cop) + ' · ' + target.fecha;
+    }
+    const changed = Object.entries(fields).map(([k,v]) => {
       let value = v;
       if (k === 'account_id' || k === 'destination_account_id') value = accountName(v);
       if (k === 'movement_type') value = ({income:'Ingreso',expense:'Gasto',transfer:'Transferencia'})[v] || v;
       if (k === 'debt_type') value = v === 'receivable' ? 'Por cobrar' : v === 'payable' ? 'Por pagar' : v;
-      if (['amount','opening_balance','original_amount'].includes(k)) value = new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(v)||0);
+      if (['amount','opening_balance','original_amount'].includes(k)) value = fmt(v);
       return (labels[k] || k) + ': ' + String(value ?? '');
-    }).join('\\n') || 'Se eliminará el registro seleccionado.';
+    }).join('\\n');
+    details.textContent = [targetText, changed].filter(Boolean).join('\\n') || 'Se eliminará el registro seleccionado.';
     const controls = document.createElement('div'); controls.className = 'actions';
     const confirm = document.createElement('button'); confirm.type = 'button'; confirm.className = 'primary'; confirm.textContent = 'Confirmar';
     const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'secondary'; cancel.textContent = 'Cancelar';
