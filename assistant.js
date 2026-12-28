@@ -53,7 +53,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
   function selectedVoice() { return voices.find(v => v.name + '|' + v.lang === prefs.voice) || voices.find(v => /^es(-|_)/i.test(v.lang)) || null; }
   function cleanForSpeech(text) {
-    return String(text || '').replace(/```[\\s\\S]*?```/g, ' ').replace(/\\[([^\\]]+)\\]\\([^)]*\\)/g, '$1').replace(/[*_`#>~]/g, '').replace(/\\s+/g, ' ').trim();
+    return String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`#>~]/g, '').replace(/\s+/g, ' ').trim();
   }
   function speak(text) {
     text = cleanForSpeech(text);
