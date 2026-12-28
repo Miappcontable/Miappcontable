@@ -507,6 +507,59 @@ async function save(table,row,extra={}){
  navigator.storage?.persist?.();
  await loadData();syncNow();
 }
+window.mcAssistantExecuteAction=async action=>{
+ if(!user||!supabase)throw new Error('Inicia sesión para modificar tu contabilidad.');
+ const entity=action?.entity,operation=action?.operation,targetId=action?.target_id,fields=action?.fields&&typeof action.fields==='object'?action.fields:{};
+ const tables={movement:'movements',account:'accounts',debt:'debts',debt_payment:'debt_payments'};
+ const table=tables[entity];if(!table)throw new Error('El tipo de registro no está permitido.');
+ const allowed={
+  movements:['movement_type','account_id','destination_account_id','concept','amount','occurred_on','notes'],
+  accounts:['name','account_type','opening_balance','is_active'],
+  debts:['debt_type','counterparty','concept','original_amount','start_date','due_date','notes'],
+  debt_payments:['debt_id','account_id','amount','payment_date','notes']
+ }[table];
+ const clean=Object.fromEntries(Object.entries(fields).filter(([k])=>allowed.includes(k)));
+ if(operation==='create'){
+  if(entity==='movement'){
+   if(!['income','expense','transfer'].includes(clean.movement_type)||!String(clean.concept||'').trim()||!(Number(clean.amount)>0)||!accounts.some(a=>a.id===clean.account_id))throw new Error('Faltan datos válidos del movimiento.');
+   if(clean.movement_type==='transfer'&&(!accounts.some(a=>a.id===clean.destination_account_id)||clean.account_id===clean.destination_account_id))throw new Error('La transferencia necesita dos cuentas diferentes.');
+   await save(table,newRow({...clean,amount:Number(clean.amount),notes:clean.notes||null}));
+  }else if(entity==='account'){
+   if(!String(clean.name||'').trim())throw new Error('Falta el nombre de la cuenta.');
+   if(!['digital_wallet','bank','cash','other'].includes(clean.account_type))clean.account_type='other';
+   const opening=Number(clean.opening_balance??0);if(!Number.isFinite(opening))throw new Error('El saldo inicial no es válido.');
+   await save(table,newRow({name:String(clean.name).trim(),account_type:clean.account_type,opening_balance:opening}));
+  }else if(entity==='debt'){
+   if(!['receivable','payable'].includes(clean.debt_type)||!String(clean.counterparty||'').trim()||!String(clean.concept||'').trim()||!(Number(clean.original_amount)>0))throw new Error('Faltan datos válidos de la deuda.');
+   await save(table,newRow({...clean,original_amount:Number(clean.original_amount),start_date:clean.start_date||today(),due_date:clean.due_date||null,notes:clean.notes||null}));
+  }else if(entity==='debt_payment'){
+   const debt=debtBalances.find(d=>d.debt_id===clean.debt_id);
+   if(!debt||!accounts.some(a=>a.id===clean.account_id)||!(Number(clean.amount)>0)||Number(clean.amount)>Number(debt.outstanding_balance))throw new Error('El abono, la deuda o la cuenta no son válidos; revisa el saldo pendiente.');
+   await save(table,newRow({...clean,amount:Number(clean.amount),payment_date:clean.payment_date||today(),notes:clean.notes||null}));
+  }else throw new Error('No se admite crear este tipo de registro.');
+  return 'Registro guardado. Se está sincronizando con la nube.';
+ }
+ const rows=({movements:moves,accounts,debts,debt_payments:payments})[table];
+ const current=rows?.find(r=>r.id===targetId);if(!current)throw new Error('No encontré ese registro en tu contabilidad. Actualiza los datos e inténtalo de nuevo.');
+ if(operation==='delete'){
+  if(table==='accounts'&&(moves.some(m=>m.account_id===targetId||m.destination_account_id===targetId)||payments.some(p=>p.account_id===targetId)))throw new Error('No puedo eliminar esa cuenta porque tiene movimientos o abonos relacionados. Primero debes resolverlos.');
+  if(table==='debts'&&payments.some(p=>p.debt_id===targetId))throw new Error('No puedo eliminar esa deuda porque tiene abonos relacionados.');
+  await off.enqueue({userId:user.id,table,id:targetId,kind:'delete',row:current});
+  await loadData();void syncNow();return 'El registro quedó marcado para eliminar y se está sincronizando.';
+ }
+ if(operation==='update'){
+  if(!Object.keys(clean).length)throw new Error('No hay campos válidos para modificar.');
+  const base={...current};delete base._state;
+  const row={...base,...clean};
+  if(table==='movements'&&(!(Number(row.amount)>0)||!accounts.some(a=>a.id===row.account_id)|| (row.movement_type==='transfer'&&(!row.destination_account_id||row.destination_account_id===row.account_id))))throw new Error('Los datos del movimiento no son válidos.');
+  if(table==='accounts'&&!String(row.name||'').trim())throw new Error('El nombre de la cuenta no puede quedar vacío.');
+  if(table==='debts'&&(!(Number(row.original_amount)>0)||!String(row.counterparty||'').trim()||!String(row.concept||'').trim()))throw new Error('Los datos de la deuda no son válidos.');
+  if(table==='debt_payments'&&(!(Number(row.amount)>0)||!debtBalances.some(d=>d.debt_id===row.debt_id)||!accounts.some(a=>a.id===row.account_id)))throw new Error('Los datos del abono no son válidos.');
+  await off.enqueue({userId:user.id,table,id:targetId,kind:'update',base,row});
+  await loadData();void syncNow();return 'Cambios guardados y enviados a sincronizar.';
+ }
+ throw new Error('Operación no reconocida.');
+};
 const newRow=o=>({id:crypto.randomUUID(),...o});
 function accountOptions(){
  const opts=accounts.map(a=>`<option value="${a.id}">${esc(a.name)} (${money(balances.find(b=>b.account_id===a.id)?.balance??a.opening_balance)})</option>`).join('');
