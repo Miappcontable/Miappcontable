@@ -1,0 +1,141 @@
+// Asistente de Miappcontable: chat, voz del dispositivo y activación por palabra clave.
+export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) {
+  const $ = id => document.getElementById(id);
+  const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
+  const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1 };
+  let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
+  let busy = false, initialized = false, voices = [];
+  const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
+  const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
+  const setStatus = text => { const el = $('assistantStatus'); if (el) el.textContent = text; };
+  const setBusy = value => { busy = value; if ($('assistantSend')) $('assistantSend').disabled = value; if ($('assistantInput')) $('assistantInput').disabled = value; if ($('assistantSend')) $('assistantSend').textContent = value ? 'Consultando…' : 'Enviar'; };
+  function addMessage(role, content) {
+    const log = $('assistantMessages'); if (!log) return;
+    const item = document.createElement('div'); item.className = 'assistant-message ' + (role === 'user' ? 'user' : 'bot');
+    const who = document.createElement('b'); who.textContent = role === 'user' ? 'Tú' : prefs.name;
+    const body = document.createElement('div'); body.textContent = content; item.append(who, body); log.append(item); log.scrollTop = log.scrollHeight;
+  }
+  function currentContext() {
+    const d = getData() || {}, accounts = Array.isArray(d.accounts) ? d.accounts : [], moves = Array.isArray(d.moves) ? d.moves : [];
+    const debts = Array.isArray(d.debts) ? d.debts : [], payments = Array.isArray(d.payments) ? d.payments : [];
+    const month = new Date().toISOString().slice(0, 7), cents = n => Math.round((Number(n) || 0) * 100);
+    const balances = new Map(accounts.map(a => [a.id, cents(a.opening_balance)]));
+    const add = (id, value) => { if (balances.has(id)) balances.set(id, balances.get(id) + value); };
+    for (const m of moves) { const amount = cents(m.amount); if (m.movement_type === 'income') add(m.account_id, amount); else if (m.movement_type === 'expense') add(m.account_id, -amount); else if (m.movement_type === 'transfer') { add(m.account_id, -amount); add(m.destination_account_id, amount); } }
+    const debtPaid = new Map(); for (const p of payments) debtPaid.set(p.debt_id, (debtPaid.get(p.debt_id) || 0) + cents(p.amount));
+    const debtRows = debts.map(d => ({ tipo: d.debt_type === 'receivable' ? 'por cobrar' : 'por pagar', persona: d.counterparty, concepto: d.concept, valor_inicial_cop: Number(d.original_amount) || 0, abonado_cop: (debtPaid.get(d.id) || 0) / 100, pendiente_cop: Math.max(0, cents(d.original_amount) - (debtPaid.get(d.id) || 0)) / 100, vencimiento: d.due_date || null }));
+    const monthMoves = moves.filter(m => String(m.occurred_on || '').startsWith(month));
+    const income = monthMoves.filter(m => m.movement_type === 'income').reduce((s,m)=>s+Number(m.amount||0),0);
+    const expense = monthMoves.filter(m => m.movement_type === 'expense').reduce((s,m)=>s+Number(m.amount||0),0);
+    const accountRows = accounts.map(a => ({ cuenta: a.name, tipo: a.account_type, saldo_cop: (balances.get(a.id) || 0) / 100 }));
+    const recent = [...moves].sort((a,b)=>String(b.occurred_on||'').localeCompare(String(a.occurred_on||''))).slice(0,80).map(m=>({ fecha:m.occurred_on, tipo:m.movement_type, concepto:m.concept, valor_cop:Number(m.amount)||0, cuenta:accounts.find(a=>a.id===m.account_id)?.name||'', cuenta_destino:accounts.find(a=>a.id===m.destination_account_id)?.name||'', observaciones:m.notes||'' }));
+    const pending = moves.filter(m => m._state).length + accounts.filter(a => a._state).length + debts.filter(d => d._state).length;
+    return { contabilidad: getLedgerName?.() || 'Miappcontable', moneda:'COP', fecha_consulta:new Date().toLocaleDateString('es-CO'), saldo_total_cop:accountRows.reduce((s,a)=>s+a.saldo_cop,0), ingresos_mes_cop:income, gastos_mes_cop:expense, resultado_mes_cop:income-expense, cuentas:accountRows, deudas:debtRows, movimientos_recientes:recent, registros_pendientes_de_sincronizar:pending };
+  }
+  function selectedVoice() { return voices.find(v => v.name + '|' + v.lang === prefs.voice) || voices.find(v => /^es(-|_)/i.test(v.lang)) || null; }
+  function speak(text) {
+    if (!('speechSynthesis' in window) || !text) return;
+    window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = prefs.lang || 'es-CO'; utterance.rate = Number(prefs.rate) || 1; utterance.volume = Number(prefs.volume);
+    const voice = selectedVoice(); if (voice) { utterance.voice = voice; utterance.lang = voice.lang; } window.speechSynthesis.speak(utterance);
+  }
+  function refreshVoices() {
+    if (!('speechSynthesis' in window)) { setStatus('Este navegador no ofrece voces habladas. Puedes usar el chat escrito.'); return; }
+    voices = window.speechSynthesis.getVoices(); const select = $('assistantVoice'); if (!select) return;
+    const spanish = voices.filter(v => /^es(-|_)/i.test(v.lang)), list = spanish.length ? spanish : voices; select.innerHTML = '';
+    if (!list.length) { select.add(new Option('El teléfono no informó voces disponibles', '')); return; }
+    list.forEach(v => select.add(new Option(v.name + ' · ' + v.lang, v.name + '|' + v.lang)));
+    if (prefs.voice && list.some(v => v.name + '|' + v.lang === prefs.voice)) select.value = prefs.voice;
+    else { prefs.voice = list[0].name + '|' + list[0].lang; select.value = prefs.voice; persistPrefs(); }
+  }
+  function renderPrefs() { if ($('assistantName')) $('assistantName').value = prefs.name; if ($('assistantWakeWord')) $('assistantWakeWord').value = prefs.wakeWord; if ($('assistantRate')) $('assistantRate').value = String(prefs.rate); if ($('assistantVolume')) $('assistantVolume').value = String(prefs.volume); refreshVoices(); }
+  async function sendMessage(raw, fromVoice = false) {
+    const message = String(raw || '').trim(); if (!message || busy) return;
+    const sb = getSupabase(), user = getUser(); if (!sb || !user) { setStatus('Inicia sesión para consultar tu contabilidad.'); return; }
+    history.push({ role:'user', content:message }); history = history.slice(-10); addMessage('user', message); if ($('assistantInput')) $('assistantInput').value = '';
+    setBusy(true); setStatus('Analizando tu contabilidad…');
+    try {
+      const { data, error } = await sb.functions.invoke('miappcontable-ai', { body:{ message, context:currentContext(), history:history.slice(0,-1) } });
+      if (error) throw new Error(error.message || 'No se pudo conectar con el asistente.');
+      if (data?.error) throw new Error(data.error);
+      const answer = String(data?.answer || '').trim(); if (!answer) throw new Error('El asistente no devolvió una respuesta.');
+      history.push({ role:'assistant', content:answer }); history = history.slice(-10); addMessage('assistant', answer); setStatus('Respuesta lista.');
+      if (fromVoice || $('assistantSpeak')?.checked) speak(answer);
+    } catch (e) { const msg = e.message || 'Error al consultar el asistente.'; addMessage('assistant', 'No pude completar la consulta: ' + msg); setStatus(msg); }
+    finally { setBusy(false); }
+  }
+  function stopRecognition() {
+    wakeEnabled = false; awaitingWakeAnswer = false; try { recognition?.stop(); } catch {} recognition = null;
+    if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»'; setStatus('Escucha por palabra clave desactivada.');
+  }
+  function startWakeListening() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { setStatus('Este navegador no admite reconocimiento continuo. Usa el botón Hablar o escribe tu pregunta.'); return; }
+    if (!getUser()) { setStatus('Inicia sesión para activar el asistente.'); return; }
+    if (wakeEnabled) { stopRecognition(); return; }
+    try {
+      recognition = new SR(); recognition.lang = prefs.lang || 'es-CO'; recognition.continuous = true; recognition.interimResults = false; recognition.maxAlternatives = 1;
+      wakeEnabled = true; if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Desactivar escucha';
+      setStatus('Escuchando en primer plano. Di «' + prefs.wakeWord + '».');
+      recognition.onresult = event => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (!event.results[i].isFinal) continue; const transcript = event.results[i][0].transcript.trim();
+          if (awaitingWakeAnswer) { awaitingWakeAnswer = false; sendMessage(transcript, true); continue; }
+          const escaped = prefs.wakeWord.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+          const re = new RegExp('\\b' + escaped + '\\b[,.:; ]*(.*)', 'i'), match = transcript.match(re);
+          if (match) { const question = (match[1] || '').trim(); if (question) sendMessage(question, true); else { awaitingWakeAnswer = true; speak('Te escucho. ¿Qué deseas consultar?'); setStatus('Te escucho. Haz tu pregunta.'); } }
+        }
+      };
+      recognition.onerror = event => { if (event.error === 'not-allowed' || event.error === 'service-not-allowed') { stopRecognition(); setStatus('Permite el micrófono en tu navegador para activar la escucha.'); } else if (event.error !== 'no-speech' && event.error !== 'aborted') setStatus('Reconocimiento de voz: ' + event.error); };
+      recognition.onend = () => { if (wakeEnabled && !document.hidden) setTimeout(() => { if (wakeEnabled && recognition) { try { recognition.start(); } catch {} } }, 700); else if (document.hidden && wakeEnabled) setStatus('La escucha se pausó porque la aplicación quedó en segundo plano.'); };
+      recognition.start();
+    } catch (e) { stopRecognition(); setStatus('No se pudo activar el micrófono: ' + e.message); }
+  }
+  function speakSample() { speak('Hola. Soy ' + prefs.name + '. Puedo ayudarte a revisar tus cuentas, ingresos, gastos y deudas.'); }
+  function setupEvents() {
+    $('assistantForm')?.addEventListener('submit', e => { e.preventDefault(); sendMessage($('assistantInput').value, false); });
+    $('assistantWakeToggle')?.addEventListener('click', startWakeListening);
+    $('assistantSpeakTest')?.addEventListener('click', speakSample);
+    $('assistantStopVoice')?.addEventListener('click', () => { window.speechSynthesis?.cancel(); stopRecognition(); });
+    $('assistantTalk')?.addEventListener('click', () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return setStatus('El navegador no admite dictado por voz. Escribe tu pregunta.');
+      const one = new SR(); one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; setStatus('Escuchando tu pregunta…');
+      one.onresult = e => { const t = e.results?.[0]?.[0]?.transcript; if (t) sendMessage(t, true); };
+      one.onerror = e => setStatus('No se pudo reconocer la voz: ' + e.error);
+      one.onend = () => { if (!busy) setStatus('Puedes escribir o hablar tu pregunta.'); };
+      try { one.start(); } catch (e) { setStatus('No se pudo iniciar el micrófono: ' + e.message); }
+    });
+    $('assistantSavePrefs')?.addEventListener('click', async () => {
+      prefs.name = $('assistantName').value.trim().slice(0,32) || 'Asistente';
+      prefs.wakeWord = $('assistantWakeWord').value.trim().toLowerCase().slice(0,32) || 'asistente';
+      prefs.voice = $('assistantVoice').value || prefs.voice; prefs.rate = Number($('assistantRate').value) || 1; prefs.volume = Number($('assistantVolume').value);
+      persistPrefs();
+      try {
+        const sb = getSupabase();
+        if (sb) { const { error } = await sb.auth.updateUser({ data:{ assistant_name:prefs.name, assistant_wake_word:prefs.wakeWord, assistant_voice:prefs.voice, assistant_rate:prefs.rate, assistant_volume:prefs.volume } }); if (error) throw error; }
+        if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»'; setStatus('Preferencias guardadas en tu perfil.');
+      } catch (e) { setStatus('Se guardaron en este teléfono, pero no en la nube: ' + e.message); }
+    });
+    $('assistantVoice')?.addEventListener('change', () => { prefs.voice = $('assistantVoice').value; });
+    $('assistantRate')?.addEventListener('input', () => { prefs.rate = Number($('assistantRate').value); });
+    $('assistantVolume')?.addEventListener('input', () => { prefs.volume = Number($('assistantVolume').value); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && wakeEnabled) { try { recognition?.stop(); } catch {} setStatus('La escucha se pausó en segundo plano. Regresa a la aplicación para reanudarla.'); }
+      else if (!document.hidden && wakeEnabled && recognition) { try { recognition.start(); setStatus('Escuchando en primer plano. Di «' + prefs.wakeWord + '».'); } catch {} }
+    });
+  }
+  async function onUserChanged() {
+    prefs = readPrefs(); history = []; const sb = getSupabase();
+    if (sb && getUser()) {
+      const { data } = await sb.auth.getUser(), meta = data?.user?.user_metadata || {};
+      prefs = { ...prefs, name:meta.assistant_name||prefs.name, wakeWord:meta.assistant_wake_word||prefs.wakeWord, voice:meta.assistant_voice||prefs.voice, rate:Number(meta.assistant_rate??prefs.rate), volume:Number(meta.assistant_volume??prefs.volume) };
+      persistPrefs();
+    }
+    renderPrefs(); const log = $('assistantMessages');
+    if (log && !log.children.length) addMessage('assistant', 'Hola. Soy ' + prefs.name + '. Puedo ayudarte a entender tus saldos, ingresos, gastos, movimientos y deudas. ¿Qué deseas consultar?');
+    if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»';
+  }
+  if (!initialized) { setupEvents(); initialized = true; if ('speechSynthesis' in window) { refreshVoices(); window.speechSynthesis.onvoiceschanged = refreshVoices; } }
+  return { onUserChanged, stop:stopRecognition, refreshVoices };
+}
