@@ -156,7 +156,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if (log) log.innerHTML = '';
     if ($('assistantHeading')) $('assistantHeading').textContent = 'Conversar con ' + prefs.name;
     if (log) addMessage('assistant', 'Hola. Soy ' + prefs.name + '. Puedo ayudarte a entender tus saldos, ingresos, gastos, movimientos y deudas. ¿Qué deseas consultar?');
-    if ($('assistantWakeToggle')) $('assistantWakeToggle').textContent = 'Activar escucha «' + prefs.wakeWord + '»';
+    if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.remove('listening'); $('assistantWakeToggle').setAttribute('aria-label','Activar asistente'); $('assistantWakeToggle').title='Activar escucha «' + prefs.wakeWord + '»'; }
     prefs.autoWake = false;
   }
   if (!initialized) { setupEvents(); initialized = true; if ('speechSynthesis' in window) { refreshVoices(); window.speechSynthesis.onvoiceschanged = refreshVoices; } }
