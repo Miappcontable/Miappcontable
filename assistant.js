@@ -159,7 +159,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
           const text = String(plan.message || 'Revisa esta operación y confirma si los datos son correctos.');
           history.push({ role:'assistant', content:text }); history=history.slice(-10); addMessage('assistant',text); renderActionProposal(plan);
           setStatus('Revisa la propuesta y pulsa Confirmar o Cancelar.');
-          if (fromVoice && conversationActive) speak('Preparé la operación. Revisa los datos en pantalla y pulsa Confirmar o Cancelar.');
+          if (fromVoice && conversationActive) speak(text + ' Revisa los datos en pantalla y confirma o cancela.');
           return;
         }
       }
