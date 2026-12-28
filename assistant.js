@@ -7,6 +7,9 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   let busy = false, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false;
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
+  const historyKey = () => storageKey() + '_conversation';
+  const persistHistory = () => { try { localStorage.setItem(historyKey(), JSON.stringify(history.slice(-10))); } catch {} };
+  const restoreHistory = () => { try { const saved = JSON.parse(localStorage.getItem(historyKey()) || '[]'); return Array.isArray(saved) ? saved.filter(x => x && (x.role === 'user' || x.role === 'assistant') && typeof x.content === 'string').slice(-10) : []; } catch { return []; } };
   const setStatus = text => { const el = $('assistantStatus'); if (el) el.textContent = text; };
   const setBusy = value => { busy = value; if ($('assistantSend')) $('assistantSend').disabled = value; if ($('assistantInput')) $('assistantInput').disabled = value; if ($('assistantSend')) $('assistantSend').textContent = value ? 'Consultando…' : 'Enviar'; };
   function addMessage(role, content) {
@@ -14,6 +17,12 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     const item = document.createElement('div'); item.className = 'assistant-message ' + (role === 'user' ? 'user' : 'bot');
     const who = document.createElement('b'); who.textContent = role === 'user' ? 'Tú' : prefs.name;
     const body = document.createElement('div'); body.textContent = content; item.append(who, body); log.append(item); log.scrollTop = log.scrollHeight;
+  }
+  function restoreConversationView() {
+    const log = $('assistantMessages'); if (!log) return;
+    log.innerHTML = '';
+    if (!history.length) addMessage('assistant', 'Toca el círculo para hablar. Deslízalo hacia arriba para abrir el chat escrito.');
+    else history.forEach(item => addMessage(item.role, item.content));
   }
   function currentContext() {
     const d = getData() || {}, accounts = Array.isArray(d.accounts) ? d.accounts : [], moves = Array.isArray(d.moves) ? d.moves : [];
@@ -132,7 +141,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   async function sendMessage(raw, fromVoice = false) {
     const message = String(raw || '').trim(); if (!message || busy) return;
     const sb = getSupabase(), user = getUser(); if (!sb || !user) { setStatus('Inicia sesión para consultar tu contabilidad.'); return; }
-    history.push({ role:'user', content:message }); history = history.slice(-10); addMessage('user', message); if ($('assistantInput')) $('assistantInput').value = '';
+    history.push({ role:'user', content:message }); history = history.slice(-10); persistHistory(); addMessage('user', message); if ($('assistantInput')) $('assistantInput').value = '';
     setBusy(true); setStatus('Analizando tu contabilidad…');
     try {
       const actionIntent = /\b(registra|registrar|registro|registros|anota|anotar|crea|crear|agrega|agregar|añade|añadir|anadir|elimina|eliminar|borra|borrar|quita|quitar|modifica|modificar|edita|editar|actualiza|actualizar|cambia|cambiar|corrige|corregir|abono|abona|abonar|paga|pagar)\b/i.test(message);
@@ -142,7 +151,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         const plan = planData?.action;
         if (plan?.type === 'clarification' || plan?.type === 'none') {
           const text = String(plan.message || 'Necesito un dato adicional para continuar.');
-          history.push({ role:'assistant', content:text }); history=history.slice(-10); addMessage('assistant',text); setStatus('Falta información para preparar la operación.');
+          history.push({ role:'assistant', content:text }); history=history.slice(-10); persistHistory(); addMessage('assistant',text); setStatus('Falta información para preparar la operación.');
           if (fromVoice && conversationActive) speak(text, startConversationListening);
           return;
         }
@@ -158,8 +167,8 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       if (error) throw new Error(error.message || 'No se pudo conectar con el asistente.');
       if (data?.error) throw new Error(data.error);
       const answer = String(data?.answer || '').trim(); if (!answer) throw new Error('El asistente no devolvió una respuesta.');
-      history.push({ role:'assistant', content:answer }); history = history.slice(-10); addMessage('assistant', answer); setStatus('Respuesta lista.');
-      if (fromVoice && conversationActive) speak(answer + ' ¿Necesitas algo más?', startConversationListening);
+      history.push({ role:'assistant', content:answer }); history = history.slice(-10); persistHistory(); addMessage('assistant', answer); setStatus('Respuesta lista.');
+      if (fromVoice && conversationActive) speak(answer, () => { setStatus('Puedes continuar cuando quieras.'); setTimeout(() => { if (conversationActive && !document.hidden) speak('¿Necesitas algo más?', startConversationListening); }, 6000); });
       else if (fromVoice || $('assistantSpeak')?.checked) speak(answer);
     } catch (e) {
       const msg = e.message || 'Error al consultar el asistente.';
@@ -300,7 +309,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     keepScreenAwake();
   }
   async function onUserChanged() {
-    prefs = readPrefs(); history = []; const sb = getSupabase();
+    prefs = readPrefs(); history = restoreHistory(); const sb = getSupabase();
     if (sb && getUser()) {
       const { data } = await sb.auth.getUser(), meta = data?.user?.user_metadata || {};
       prefs = { ...prefs, name:meta.assistant_name||prefs.name, wakeWord:meta.assistant_wake_word||prefs.wakeWord, voice:meta.assistant_voice||prefs.voice, rate:Number(meta.assistant_rate??prefs.rate), volume:Number(meta.assistant_volume??prefs.volume), autoWake:false };
