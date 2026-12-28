@@ -14,8 +14,11 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply(405, { error: "Método no permitido." });
 
-  const groqKey = Deno.env.get("GROQ_API_KEY");
-  if (!groqKey) return reply(503, { error: "El servicio de IA aún no está configurado. Falta agregar GROQ_API_KEY en los secretos de Supabase." });
+  const cloudflareAccountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
+  const cloudflareApiToken = Deno.env.get("CLOUDFLARE_API_TOKEN");
+  if (!cloudflareAccountId || !cloudflareApiToken) {
+    return reply(503, { error: "El servicio de IA aún no está configurado. Verifica CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_API_TOKEN en los secretos de Supabase." });
+  }
 
   const auth = req.headers.get("Authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
@@ -54,24 +57,39 @@ Deno.serve(async (req: Request) => {
   ];
 
   try {
-    const groq = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Authorization": "Bearer " + groqKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-20b",
-        messages,
-        temperature: 0.25,
-        max_tokens: 1000
-      }),
-      signal: AbortSignal.timeout(45000)
-    });
-    const data = await groq.json().catch(() => ({}));
-    if (!groq.ok) {
-      const status = groq.status === 429 ? 429 : 502;
-      return reply(status, { error: groq.status === 429 ? "Se alcanzó el límite temporal de consultas. Inténtalo más tarde." : "Groq no pudo procesar la pregunta. Revisa la clave y el estado del servicio." });
+    const cloudflare = await fetch(
+      "https://api.cloudflare.com/client/v4/accounts/" +
+        encodeURIComponent(cloudflareAccountId) +
+        "/ai/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + cloudflareApiToken,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: "@cf/openai/gpt-oss-20b",
+          messages,
+          temperature: 0.25,
+          max_tokens: 1000
+        }),
+        signal: AbortSignal.timeout(45000)
+      }
+    );
+    const data = await cloudflare.json().catch(() => ({}));
+    if (!cloudflare.ok) {
+      if (cloudflare.status === 429) {
+        return reply(429, { error: "Se alcanzó el límite de uso de Cloudflare. Inténtalo nuevamente después del reinicio de la cuota." });
+      }
+      if (cloudflare.status === 401 || cloudflare.status === 403) {
+        return reply(502, { error: "Cloudflare rechazó la autorización. Verifica el Account ID y que el token tenga el permiso Workers AI: Read." });
+      }
+      return reply(502, { error: "Cloudflare no pudo procesar la pregunta. Código HTTP: " + cloudflare.status + "." });
     }
     const answer = data?.choices?.[0]?.message?.content;
-    if (typeof answer !== "string" || !answer.trim()) return reply(502, { error: "La IA no devolvió una respuesta utilizable." });
+    if (typeof answer !== "string" || !answer.trim()) {
+      return reply(502, { error: "Cloudflare no devolvió una respuesta utilizable." });
+    }
     return reply(200, { answer: answer.trim() });
   } catch {
     return reply(504, { error: "La consulta tardó demasiado. Inténtalo nuevamente." });
