@@ -140,7 +140,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   function speakSample() { speak('Hola. Soy ' + prefs.name + '. Puedo ayudarte a revisar tus cuentas, ingresos, gastos y deudas.'); }
   function setupEvents() {
     $('assistantForm')?.addEventListener('submit', e => { e.preventDefault(); sendMessage($('assistantInput').value, false); });
-    $('assistantWakeToggle')?.addEventListener('click', activateFromOrb);
+    $('assistantWakeToggle')?.addEventListener('click',()=>{if(window.__orbSuppressClick)return;activateFromOrb();});
     $('assistantSpeakTest')?.addEventListener('click', speakSample);
     $('assistantStopVoice')?.addEventListener('click', () => { window.speechSynthesis?.cancel(); stopRecognition(); });
     $('assistantTalk')?.addEventListener('click', () => {
