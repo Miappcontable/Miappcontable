@@ -18,6 +18,7 @@ on:
       - 'capacitor.config.json'
       - 'scripts/**'
       - 'native/android/**'
+      - 'native/voice-bridge.js'
       - '.github/workflows/android-debug.yml'
 
 permissions:
