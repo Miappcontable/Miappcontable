@@ -397,7 +397,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     conversationActive = false; awaitingActionConfirmation = false; awaitingMoreChoice = false; conversationListenRequested = false; queuedVoiceMessage = null; clearTimeout(postAnswerTimer); clearTimeout(conversationRetryTimer); conversationRetryCount = 0; idlePromptCount = 0;
     try { recognition?.stop(); } catch {}
     recognition = null;
-    if ($('assistantWakeToggle')) $('assistantWakeToggle').classList.remove('listening');
+    if ($('assistantWakeToggle')) $('assistantWakeToggle').classList.remove('listening', 'sparkling');
     setStatus('Conversación detenida. El micrófono está desactivado.');
   }
   function activateFromOrb() {
@@ -411,7 +411,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
   function showOrbListeningStatus() {
     const orb = $('assistantWakeToggle');
-    if (orb) { orb.classList.add('listening'); setTimeout(() => orb.classList.remove('listening'), 1800); }
+    if (orb) orb.classList.add('listening', 'sparkling');
   }
   function speakSample() { speak('Hola. Soy ' + prefs.name + '. Puedo ayudarte a revisar tus cuentas, ingresos, gastos y deudas.'); }
   // Mantiene encendida la pantalla mientras Miappcontable está visible.
@@ -435,7 +435,27 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
 
   function setupEvents() {
     $('assistantForm')?.addEventListener('submit', e => { e.preventDefault(); $('assistantConversation')?.classList.remove('hidden'); sendMessage($('assistantInput').value, false); });
-    $('assistantWakeToggle')?.addEventListener('click',()=>{if(window.__orbSuppressClick)return;activateFromOrb();});
+    const orb = $('assistantWakeToggle');
+    let orbHoldTimer = null, orbHoldActivated = false, orbPointerDown = false;
+    const clearOrbHold = () => { clearTimeout(orbHoldTimer); orbHoldTimer = null; orbPointerDown = false; };
+    orb?.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (window.__orbSuppressClick) return;
+      clearOrbHold(); orbPointerDown = true; orbHoldActivated = false;
+      orbHoldTimer = setTimeout(() => {
+        if (!orbPointerDown) return;
+        orbHoldActivated = true;
+        activateFromOrb();
+      }, 3000);
+    });
+    orb?.addEventListener('pointerup', () => {
+      const activated = orbHoldActivated;
+      clearOrbHold();
+      if (!activated) setStatus('Mantén presionado el círculo durante 3 segundos para activar o apagar el asistente.');
+    });
+    orb?.addEventListener('pointercancel', clearOrbHold);
+    orb?.addEventListener('lostpointercapture', clearOrbHold);
+    orb?.addEventListener('click', e => { e.preventDefault(); });
     $('assistantSpeakTest')?.addEventListener('click', speakSample);
     $('assistantStopVoice')?.addEventListener('click', () => { window.speechSynthesis?.cancel(); stopConversation(); stopRecognition(); });
     $('assistantTalk')?.addEventListener('click', () => {
