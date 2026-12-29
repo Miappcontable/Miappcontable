@@ -8,11 +8,72 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
   const historyKey = () => storageKey() + '_conversation';
+  const chatsKey = () => storageKey() + '_chats';
   const pendingActionKey = () => historyKey() + '_pending_action';
-  let pendingActionClarification = false;
+  let pendingActionClarification = false, assistantChats = [], activeChatId = null, assistantSessionUserId = null;
   try { pendingActionClarification = localStorage.getItem(pendingActionKey()) === '1'; } catch {}
-  const persistHistory = () => { try { localStorage.setItem(historyKey(), JSON.stringify(history.slice(-10))); } catch {} };
   const restoreHistory = () => { try { const saved = JSON.parse(localStorage.getItem(historyKey()) || '[]'); return Array.isArray(saved) ? saved.filter(x => x && (x.role === 'user' || x.role === 'assistant') && typeof x.content === 'string').slice(-10) : []; } catch { return []; } };
+  function saveChats() { try { localStorage.setItem(chatsKey(), JSON.stringify(assistantChats)); } catch { setStatus('No se pudo guardar el historial en este teléfono.'); } }
+  function saveActiveChat() {
+    if (!activeChatId) return;
+    const chat = assistantChats.find(x => x.id === activeChatId); if (!chat) return;
+    chat.messages = history.slice(-10);
+    const first = chat.messages.find(x => x.role === 'user');
+    if (first && chat.title === 'Nueva conversación') chat.title = first.content.trim().slice(0, 58) || 'Nueva conversación';
+    chat.updatedAt = Date.now(); saveChats();
+  }
+  function renderAssistantChatList() {
+    const list = $('assistantChatList'); if (!list) return;
+    list.innerHTML = '';
+    if (!assistantChats.length) { const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = 'Todavía no hay conversaciones guardadas.'; list.append(empty); return; }
+    assistantChats.slice().sort((x,y)=>(y.updatedAt||0)-(x.updatedAt||0)).forEach(chat => {
+      const row = document.createElement('div'); row.dataset.chatId = chat.id; row.className = 'assistant-chat-row' + (chat.id === activeChatId ? ' active' : '');
+      const check = document.createElement('input'); check.type = 'checkbox'; check.className = 'assistant-chat-check'; check.setAttribute('aria-label', 'Seleccionar ' + chat.title);
+      const open = document.createElement('button'); open.type = 'button'; open.className = 'assistant-chat-open'; open.textContent = chat.title || 'Nueva conversación';
+      const date = document.createElement('small'); date.textContent = chat.updatedAt ? new Date(chat.updatedAt).toLocaleString('es-CO', {dateStyle:'short',timeStyle:'short'}) : '';
+      open.append(date); open.addEventListener('click', () => openAssistantChat(chat.id));
+      row.append(check, open); list.append(row);
+    });
+  }
+  function newAssistantChat() {
+    const chat = { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)), title:'Nueva conversación', messages:[], updatedAt:Date.now() };
+    assistantChats.unshift(chat); activeChatId = chat.id; history = []; saveChats();
+    try { localStorage.setItem(historyKey(), '[]'); } catch {}
+    restoreConversationView(); renderAssistantChatList();
+  }
+  function openAssistantChat(id) {
+    if (id === activeChatId) return;
+    saveActiveChat(); const chat = assistantChats.find(x => x.id === id); if (!chat) return;
+    activeChatId = id; history = Array.isArray(chat.messages) ? chat.messages.slice(-10) : [];
+    try { localStorage.setItem(historyKey(), JSON.stringify(history)); } catch {}
+    restoreConversationView(); renderAssistantChatList();
+  }
+  function deleteSelectedAssistantChats() {
+    const list = $('assistantChatList'); if (!list) return;
+    const checkedRows = [...list.querySelectorAll('.assistant-chat-row')].filter(row => row.querySelector('.assistant-chat-check')?.checked);
+    const selectedIds = checkedRows.map(row => row.dataset.chatId).filter(Boolean);
+    if (!selectedIds.length) { setStatus('Selecciona las conversaciones que deseas eliminar.'); return; }
+    if (!confirm('¿Eliminar ' + selectedIds.length + ' conversación(es) seleccionada(s)? Esta acción no se puede deshacer.')) return;
+    assistantChats = assistantChats.filter(chat => !selectedIds.includes(chat.id));
+    if (!assistantChats.some(chat => chat.id === activeChatId)) {
+      activeChatId = null; history = [];
+      if (assistantChats.length) { activeChatId = assistantChats[0].id; history = assistantChats[0].messages || []; }
+      else newAssistantChat();
+    }
+    saveChats(); restoreConversationView(); renderAssistantChatList(); setStatus('Conversaciones seleccionadas eliminadas.');
+  }
+  function initializeAssistantChats(userId) {
+    try { const raw = JSON.parse(localStorage.getItem(chatsKey()) || '[]'); assistantChats = Array.isArray(raw) ? raw.filter(c => c && typeof c.id === 'string' && Array.isArray(c.messages)).map(c => ({id:c.id,title:String(c.title||'Conversación').slice(0,58),messages:c.messages.filter(m=>m && (m.role==='user'||m.role==='assistant') && typeof m.content==='string').slice(-10),updatedAt:Number(c.updatedAt)||0})) : []; } catch { assistantChats = []; }
+    const previous = restoreHistory();
+    if (!assistantChats.length && previous.length) assistantChats.push({id:'legacy-'+Date.now(),title:'Conversación anterior',messages:previous,updatedAt:Date.now()-1});
+    newAssistantChat();
+    assistantSessionUserId = userId;
+  }
+  const persistHistory = () => {
+    history = history.slice(-10);
+    try { localStorage.setItem(historyKey(), JSON.stringify(history)); } catch {}
+    saveActiveChat(); renderAssistantChatList();
+  };
   const setStatus = text => { const el = $('assistantStatus'); if (el) el.textContent = text; };
   const setBusy = value => {
     busy = value;
@@ -39,6 +100,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     log.innerHTML = '';
     if (!history.length) addMessage('assistant', 'Toca el círculo para hablar. Deslízalo hacia arriba para abrir el chat escrito.');
     else history.forEach(item => addMessage(item.role, item.content));
+    renderAssistantChatList();
   }
   function currentContext() {
     const d = getData() || {}, accounts = Array.isArray(d.accounts) ? d.accounts : [], moves = Array.isArray(d.moves) ? d.moves : [];
@@ -451,6 +513,8 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
 
   function setupEvents() {
     $('assistantForm')?.addEventListener('submit', e => { e.preventDefault(); $('assistantConversation')?.classList.remove('hidden'); sendMessage($('assistantInput').value, false); });
+    $('assistantNewChat')?.addEventListener('click', () => { if (busy) return setStatus('Espera a que termine la respuesta antes de iniciar otro chat.'); newAssistantChat(); });
+    $('assistantDeleteChats')?.addEventListener('click', deleteSelectedAssistantChats);
     const orb = $('assistantWakeToggle');
     let orbHoldTimer = null, orbHoldActivated = false, orbPointerDown = false;
     const clearOrbHold = () => { clearTimeout(orbHoldTimer); orbHoldTimer = null; orbPointerDown = false; };
@@ -509,7 +573,10 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     keepScreenAwake();
   }
   async function onUserChanged() {
-    prefs = readPrefs(); history = restoreHistory(); try { pendingActionClarification = localStorage.getItem(pendingActionKey()) === '1'; } catch { pendingActionClarification = false; } const sb = getSupabase();
+    prefs = readPrefs(); const currentUserId = getUser()?.id || 'guest';
+    if (assistantSessionUserId !== currentUserId) initializeAssistantChats(currentUserId);
+    else { const active = assistantChats.find(c => c.id === activeChatId); history = active?.messages ? active.messages.slice(-10) : restoreHistory(); }
+    try { pendingActionClarification = localStorage.getItem(pendingActionKey()) === '1'; } catch { pendingActionClarification = false; } const sb = getSupabase();
     if (sb && getUser()) {
       const { data } = await sb.auth.getUser(), meta = data?.user?.user_metadata || {};
       prefs = { ...prefs, name:meta.assistant_name||prefs.name, wakeWord:meta.assistant_wake_word||prefs.wakeWord, voice:meta.assistant_voice||prefs.voice, rate:Number(meta.assistant_rate??prefs.rate), volume:Number(meta.assistant_volume??prefs.volume), autoWake:false };
