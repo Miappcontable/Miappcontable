@@ -1,0 +1,20 @@
+{
+  "name": "miappcontable-mobile-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Prototipo móvil aislado de Miappcontable con integración nativa de voz",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "cap:sync": "npm run build:web && cap sync",
+    "android:open": "cap open android",
+    "ios:open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/cli": "^7.4.3",
+    "@capacitor/ios": "^7.4.3"
+  }
+}
