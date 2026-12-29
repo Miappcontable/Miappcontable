@@ -282,7 +282,7 @@ body[data-palette="blue"]{--orb-a:#a8d5ff;--orb-b:#438bd0;--orb-c:#214c83;--orb-
 #assistantWakeToggle .black-hole-effect:before{content:"";position:absolute;inset:-23%;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 7%,#e6fff7 10%,#55f2d2 18%,#137b78 29%,transparent 39%,#7ef8ff 48%,#d7fff5 54%,transparent 66%,#34c8c2 78%,#b9fff1 86%,transparent 100%);filter:blur(1px);animation:blackHoleSpin 2.4s linear infinite;mask:radial-gradient(ellipse,transparent 0 39%,#000 43% 62%,transparent 68%)}
 #assistantWakeToggle .black-hole-effect:after{content:"";position:absolute;inset:12%;border-radius:50%;background:radial-gradient(circle at 38% 32%,#101820 0 13%,#020407 42%,#000 76%);box-shadow:0 0 7px 2px #000,0 0 10px #49e6d2aa}
 #assistantWakeToggle .orb-center-mark{position:relative;z-index:2;font-size:0;pointer-events:none}
-#assistantWakeToggle.listening .black-hole-effect{opacity:1;transform:rotate(0) scale(1)}
+#assistantWakeToggle.voice-ready .black-hole-effect{opacity:1;transform:rotate(0) scale(1)}
 #assistantWakeToggle.listening .orb-center-mark{opacity:0}
 @keyframes blackHoleSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#assistantWakeToggle .black-hole-effect:before{animation:none}}
