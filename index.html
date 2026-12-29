@@ -295,7 +295,8 @@ body[data-palette="blue"]{--orb-a:#a8d5ff;--orb-b:#438bd0;--orb-c:#214c83;--orb-
   <button class="active" data-tab="home">Resumen</button><button data-tab="moves">Movimientos</button><button data-tab="accounts">Cuentas</button><button data-tab="debts">Deudas</button><button data-tab="balance">Patrimonio</button>
  </nav>
  <section id="home" class="tab">
-  <div class="card" id="periodSummary">
+  <div style="margin:0 0 12px"><button type="button" class="secondary" id="periodToggle" aria-expanded="false" aria-controls="periodSummary">Periodos</button></div>
+  <div class="card hidden" id="periodSummary">
    <h2>Ingresos y gastos</h2>
    <div class="grid">
     <div><label for="summaryPeriod">Consultar por</label><select id="summaryPeriod"><option value="month">Mes</option><option value="week">Semana</option><option value="year">Año completo</option></select></div>
@@ -682,6 +683,11 @@ function renderSummary(){
  $('summaryCarry').textContent=mode==='month'?'El saldo al cierre de '+label+' será el saldo inicial del mes siguiente.':'El saldo al cierre pasa como saldo inicial del período siguiente.';
 }
 ['summaryPeriod','summaryMonth','summaryYear','summaryWeek'].forEach(id=>$(id).addEventListener('change',renderSummary));
+$('periodToggle')?.addEventListener('click',()=>{
+ const panel=$('periodSummary'),open=panel.classList.contains('hidden');
+ panel.classList.toggle('hidden',!open);
+ $('periodToggle').setAttribute('aria-expanded',String(open));
+});
 const tag=r=>r?._state?' <span class="tag">'+(r._state==='pending'?'Pendiente':'Error')+'</span>':'';
 function render(){
  renderSummary();
