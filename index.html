@@ -296,6 +296,22 @@ body[data-palette="blue"]{--orb-a:#a8d5ff;--orb-b:#438bd0;--orb-c:#214c83;--orb-
  </nav>
  <section id="home" class="tab">
   <div class="card"><h2>Acciones rápidas</h2><div class="actions"><button class="primary" onclick="showTab('moves');setMoveType('income')">＋ Ingreso</button><button class="primary" onclick="showTab('moves');setMoveType('expense')">− Gasto</button><button class="secondary" onclick="showTab('moves');setMoveType('transfer')">↔ Transferencia</button></div></div>
+  <div class="card" id="periodSummary">
+   <h2>Ingresos y gastos</h2>
+   <div class="grid">
+    <div><label for="summaryPeriod">Consultar por</label><select id="summaryPeriod"><option value="month">Mes</option><option value="week">Semana</option><option value="year">Año completo</option></select></div>
+    <div id="summaryMonthWrap"><label for="summaryMonth">Mes</label><select id="summaryMonth"></select></div>
+    <div id="summaryYearWrap"><label for="summaryYear">Año</label><select id="summaryYear"></select></div>
+    <div id="summaryWeekWrap" class="hidden"><label for="summaryWeek">Fecha dentro de la semana</label><input id="summaryWeek" type="date"></div>
+   </div>
+   <p class="muted" id="summaryRange"></p>
+   <div class="stats"><div class="stat"><span class="muted">Total de ingresos</span><b class="positive" id="summaryIncome">$0</b></div><div class="stat"><span class="muted">Total de gastos</span><b class="negative" id="summaryExpense">$0</b></div></div>
+   <div class="notice" style="margin-top:10px"><b>Resultado del período: <span id="summaryNet">$0</span></b></div>
+   <div class="row"><span>Saldo al iniciar el período</span><b id="summaryOpening">$0</b></div>
+   <div class="row"><span>Saldo al cierre</span><b id="summaryClosing">$0</b></div>
+   <p class="muted" id="summaryCarry">El saldo de cierre pasa como saldo inicial del siguiente período.</p>
+   <p class="muted">Corte mensual: último día del mes a las 11:59 p. m. (hora de Colombia). Las transferencias no se cuentan como ingresos ni gastos.</p>
+  </div>
   <div class="card"><h2>Mis cuentas</h2><div id="homeAccounts"></div></div><div class="card"><h2>Últimos movimientos</h2><div id="recent"></div></div>
  </section>
  <section id="assistant" class="tab hidden">
@@ -620,8 +636,54 @@ window.addPayment=async id=>{
  catch(err){return notice('No se pudo registrar el abono: '+err.message,true)}
  notice('Abono registrado. Se actualizaron la deuda y el saldo de la cuenta.');
 };
-const tag=r=>r?._state?` <span class="tag">${r._state==='pending'?'Pendiente':'Error'}</span>`:'';
+const monthNames=Array.from({length:12},(_,i)=>new Intl.DateTimeFormat('es-CO',{month:'long'}).format(new Date(2024,i,1)));
+function dateOnly(d){return new Date(d+'T12:00:00')}
+function isoDate(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+function addDays(date,n){const d=dateOnly(date);d.setDate(d.getDate()+n);return isoDate(d)}
+function periodBounds(){
+ const mode=$('summaryPeriod').value,year=Number($('summaryYear').value),month=Number($('summaryMonth').value);
+ if(mode==='year')return {start:year+'-01-01',end:year+'-12-31',label:'Año '+year};
+ if(mode==='month'){const start=year+'-'+String(month).padStart(2,'0')+'-01',last=new Date(year,month,0).getDate();return {start,end:year+'-'+String(month).padStart(2,'0')+'-'+String(last).padStart(2,'0'),label:monthNames[month-1]+' de '+year}}
+ const selected=$('summaryWeek').value||today(),d=dateOnly(selected),day=(d.getDay()+6)%7;d.setDate(d.getDate()-day);const start=isoDate(d),end=addDays(start,6);
+ return {start,end,label:'Semana del '+start+' al '+end};
+}
+function cashBefore(cutoff){
+ let total=accounts.reduce((s,a)=>{const created=String(a.created_at||'').slice(0,10);return s+((!created||created<cutoff)?Number(a.opening_balance||0):0)},0);
+ for(const m of moves){if(String(m.occurred_on)<cutoff){const amount=Number(m.amount)||0;total+=m.movement_type==='income'?amount:-amount;if(m.movement_type==='transfer')total+=amount}}
+ for(const p of payments){if(String(p.payment_date)<cutoff){const d=debts.find(x=>x.id===p.debt_id);if(d)total+=d.debt_type==='receivable'?Number(p.amount||0):-Number(p.amount||0)}}
+ return total;
+}
+function initSummaryFilters(){
+ $('summaryMonth').innerHTML=monthNames.map((m,i)=>'<option value="'+(i+1)+'">'+m[0].toUpperCase()+m.slice(1)+'</option>').join('');
+ const years=new Set([Number(today().slice(0,4))]);
+ for(const m of moves){const y=Number(String(m.occurred_on||'').slice(0,4));if(y>1900)years.add(y)}
+ const current=Number(today().slice(0,4));for(let y=current-5;y<=current+1;y++)years.add(y);
+ const selected=Number($('summaryYear').value)||current;
+ $('summaryYear').innerHTML=[...years].sort((a,b)=>b-a).map(y=>'<option value="'+y+'">'+y+'</option>').join('');
+ $('summaryYear').value=String(years.has(selected)?selected:current);
+ if(!$('summaryWeek').value)$('summaryWeek').value=today();
+}
+function renderSummary(){
+ if(!$('summaryPeriod'))return;
+ initSummaryFilters();
+ const mode=$('summaryPeriod').value;
+ $('summaryMonthWrap').classList.toggle('hidden',mode!=='month');
+ $('summaryYearWrap').classList.toggle('hidden',mode==='week');
+ $('summaryWeekWrap').classList.toggle('hidden',mode!=='week');
+ const bounds=periodBounds(),start=bounds.start,end=bounds.end,label=bounds.label;
+ const inTotal=moves.filter(m=>m.movement_type==='income'&&m.occurred_on>=start&&m.occurred_on<=end).reduce((s,m)=>s+Number(m.amount||0),0);
+ const outTotal=moves.filter(m=>m.movement_type==='expense'&&m.occurred_on>=start&&m.occurred_on<=end).reduce((s,m)=>s+Number(m.amount||0),0);
+ const opening=cashBefore(start),closing=cashBefore(addDays(end,1));
+ $('summaryRange').textContent=label+' · '+start+' a '+end;
+ $('summaryIncome').textContent=money(inTotal);$('summaryExpense').textContent=money(outTotal);
+ $('summaryNet').textContent=money(inTotal-outTotal);
+ $('summaryOpening').textContent=money(opening);$('summaryClosing').textContent=money(closing);
+ $('summaryCarry').textContent=mode==='month'?'El saldo al cierre de '+label+' será el saldo inicial del mes siguiente.':'El saldo al cierre pasa como saldo inicial del período siguiente.';
+}
+['summaryPeriod','summaryMonth','summaryYear','summaryWeek'].forEach(id=>$(id).addEventListener('change',renderSummary));
+const tag=r=>r?._state?' <span class="tag">'+(r._state==='pending'?'Pendiente':'Error')+'</span>':'';
 function render(){
+ renderSummary();
  const total=balances.reduce((s,a)=>s+Number(a.balance||0),0),month=today().slice(0,7);
  const ins=moves.filter(m=>m.movement_type==='income'&&m.occurred_on.startsWith(month)).reduce((s,m)=>s+Number(m.amount),0);
  const outs=moves.filter(m=>m.movement_type==='expense'&&m.occurred_on.startsWith(month)).reduce((s,m)=>s+Number(m.amount),0);
