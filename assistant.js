@@ -82,6 +82,8 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     return String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`#>~]/g, '').replace(/\s+/g, ' ').trim();
   }
   function speak(text, onDone) {
+    // Ningún temporizador de inactividad puede interrumpir una locución en curso.
+    clearTimeout(postAnswerTimer);
     text = cleanForSpeech(text);
     if (!('speechSynthesis' in window) || !text) { assistantSpeaking = false; onDone?.(); return; }
     const generation = ++speechGeneration;
@@ -289,7 +291,10 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   function armIdleTimeout() {
     clearTimeout(postAnswerTimer);
     postAnswerTimer = setTimeout(() => {
-      if (!conversationActive || document.hidden || busy || awaitingActionConfirmation || pendingActionClarification) return;
+      if (!conversationActive || document.hidden || busy || assistantSpeaking || window.speechSynthesis?.speaking || window.speechSynthesis?.pending || awaitingActionConfirmation || pendingActionClarification) {
+        if (conversationActive && !document.hidden && !awaitingActionConfirmation && !pendingActionClarification) armIdleTimeout();
+        return;
+      }
       if (idlePromptCount >= 2) {
         stopConversation();
         setStatus('Conversación finalizada por inactividad. El micrófono está desactivado.');
