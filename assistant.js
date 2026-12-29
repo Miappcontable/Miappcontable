@@ -288,13 +288,13 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if (!conversationActive || awaitingActionConfirmation || document.hidden || busy) return;
     conversationListenRequested = true;
     clearTimeout(conversationRetryTimer);
-    // Android/Chrome a veces libera el canal de audio unos instantes después de hablar.
-    conversationRetryTimer = setTimeout(startConversationListeningNow, 450);
+    // Espera breve para que Android/Chrome libere el canal de audio; los reintentos cubren demoras adicionales.
+    conversationRetryTimer = setTimeout(startConversationListeningNow, 150);
   }
   function startConversationListeningNow() {
     if (!conversationActive || awaitingActionConfirmation || document.hidden || busy) return;
-    // No perder la solicitud de escucha si el reconocimiento anterior aún no ha terminado.
-    if (recognition) { conversationRetryTimer = setTimeout(startConversationListeningNow, 250); return; }
+    // Si el reconocimiento anterior sigue cerrándose, comprobar de nuevo pronto sin perder la solicitud.
+    if (recognition) { conversationRetryTimer = setTimeout(startConversationListeningNow, 100); return; }
     conversationListenRequested = false;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { conversationActive = false; setStatus('Tu navegador no admite dictado por voz. Puedes continuar por escrito.'); return; }
