@@ -150,6 +150,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if (!('speechSynthesis' in window) || !text) { assistantSpeaking = false; onDone?.(); return; }
     const generation = ++speechGeneration;
     assistantSpeaking = true;
+    $('assistantWakeToggle')?.classList.remove('voice-ready');
     // Evita que el reconocimiento capture la propia voz del asistente.
     try { recognition?.stop(); } catch {}
     window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text);
@@ -459,7 +460,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
           }
         } else if (receivedResult) conversationRetryCount = 0;
       };
-      one.start(); setStatus('Te escucho. Di «no, gracias» cuando quieras terminar.');
+      one.start(); $('assistantWakeToggle')?.classList.add('voice-ready'); setStatus('Te escucho. Di «no, gracias» cuando quieras terminar.');
     } catch (e) {
       if (recognition) recognition = null;
       if (conversationActive && conversationRetryCount < 4) {
@@ -475,7 +476,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     conversationActive = false; awaitingActionConfirmation = false; awaitingMoreChoice = false; conversationListenRequested = false; queuedVoiceMessage = null; clearTimeout(postAnswerTimer); clearTimeout(conversationRetryTimer); conversationRetryCount = 0; idlePromptCount = 0;
     try { recognition?.stop(); } catch {}
     recognition = null;
-    if ($('assistantWakeToggle')) $('assistantWakeToggle').classList.remove('listening', 'sparkling');
+    if ($('assistantWakeToggle')) $('assistantWakeToggle').classList.remove('listening', 'sparkling', 'voice-ready');
     setStatus('Conversación detenida. El micrófono está desactivado.');
   }
   function activateFromOrb() {
