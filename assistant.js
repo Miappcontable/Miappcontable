@@ -8,7 +8,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     ? import('./native-voice-bridge.js').then(m => { nativeVoice = m.nativeVoice; return nativeVoice; }).catch(error => { console.error('Native voice bridge:', error); return null; })
     : Promise.resolve(null);
   const getSpeechRecognition = () => nativeVoice?.SpeechRecognition || window.SpeechRecognition || window.webkitSpeechRecognition;
-  let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
+  let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false, pendingWakeCommand = '';
   let busy = false, queuedVoiceMessage = null, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null, conversationRetryTimer = null, conversationRetryCount = 0, conversationListenRequested = false, idlePromptCount = 0, assistantSpeaking = false, speechGeneration = 0;
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
@@ -359,6 +359,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
             const yesMatch = answer.match(/^(?:si|claro|por supuesto|afirmativo|correcto)(?:\\s+|$)(.*)$/);
             if (no) {
               awaitingWakeAnswer = false;
+              pendingWakeCommand = '';
               speak('De acuerdo. Vuelvo al modo de espera.');
               setStatus('Activación cancelada. Esperando la palabra clave.');
               continue;
@@ -367,7 +368,8 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
               awaitingWakeAnswer = false;
               conversationActive = true;
               $('assistantConversation')?.classList.remove('hidden');
-              const command = (yesMatch[1] || '').trim();
+              const command = (yesMatch[1] || pendingWakeCommand || '').trim();
+              pendingWakeCommand = '';
               setStatus(command ? 'Procesando tu instrucción…' : 'Te escucho. Di tu instrucción.');
               if (command) sendMessage(command, true);
               else speak('Te escucho. ¿Qué necesitas?', startConversationListening);
@@ -381,6 +383,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
           const re = new RegExp('\\\\b' + escaped + '\\\\b[,.:; ]*(.*)', 'i'), match = transcript.match(re);
           if (match) {
             const command = (match[1] || '').trim();
+            pendingWakeCommand = command;
             awaitingWakeAnswer = true;
             speak('¿Me necesitas?');
             setStatus(command ? 'Palabra detectada. Confirma diciendo sí o no; después procesaré tu instrucción.' : 'Palabra detectada. Esperando confirmación.');
