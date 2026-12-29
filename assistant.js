@@ -405,6 +405,8 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         const latest = e.results?.[e.results.length - 1];
         const t = latest?.[0]?.transcript?.trim() || '';
         if (!t || !conversationActive) return;
+        const exitText = t.toLocaleLowerCase('es-CO').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[¿?¡!.,;:]+/g, ' ').replace(/\\s+/g, ' ').trim();
+        const isGoodbyePhrase = /^(?:no gracias|muchas gracias|hasta luego|adios|eso es todo)(?:\\s.*)?$/.test(exitText);
         if (!latest.isFinal) { setStatus('Te escucho: ' + t); return; }
         clearTimeout(postAnswerTimer);
         conversationListenRequested = false;
@@ -421,13 +423,13 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
             });
             return;
           }
-          if (/^(no|no[, ]+gracias|muchas gracias|no gracias|hasta luego|adiós|adios|eso es todo)[.! ]*$/i.test(t)) {
+          if (/^(?:no|no gracias|muchas gracias|hasta luego|adios|eso es todo)$/.test(exitText)) {
             stopConversation();
             speak('Hasta luego.', () => setStatus('Conversación finalizada. El micrófono está desactivado.'));
             return;
           }
         }
-        if (/^(no[, ]+gracias|muchas gracias|no gracias|hasta luego|adiós|adios|eso es todo)[.! ]*$/i.test(t)) {
+        if (isGoodbyePhrase) {
           stopConversation();
           speak('Hasta luego.', () => setStatus('Conversación finalizada. El micrófono está desactivado.'));
           return;
