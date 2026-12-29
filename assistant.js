@@ -444,6 +444,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         }
       };
       one.onend = () => {
+        $('assistantWakeToggle')?.classList.remove('voice-ready');
         if (recognition === one) recognition = null;
         if (assistantSpeaking || window.speechSynthesis?.speaking || window.speechSynthesis?.pending) return;
         if (conversationListenRequested && conversationActive && !busy && !awaitingActionConfirmation && !document.hidden) {
@@ -547,9 +548,9 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       if (!SR) return setStatus('El navegador no admite dictado por voz. Escribe tu pregunta.');
       const one = new SR(); one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; setStatus('Escuchando tu pregunta…');
       one.onresult = e => { const t = e.results?.[0]?.[0]?.transcript; if (t) sendMessage(t, true); };
-      one.onerror = e => setStatus('No se pudo reconocer la voz: ' + e.error);
-      one.onend = () => { if (!busy) setStatus('Puedes escribir o hablar tu pregunta.'); };
-      try { one.start(); } catch (e) { setStatus('No se pudo iniciar el micrófono: ' + e.message); }
+      one.onerror = e => { $('assistantWakeToggle')?.classList.remove('voice-ready'); setStatus('No se pudo reconocer la voz: ' + e.error); };
+      one.onend = () => { $('assistantWakeToggle')?.classList.remove('voice-ready'); if (!busy) setStatus('Puedes escribir o hablar tu pregunta.'); };
+      try { one.start(); $('assistantWakeToggle')?.classList.add('voice-ready'); } catch (e) { $('assistantWakeToggle')?.classList.remove('voice-ready'); setStatus('No se pudo iniciar el micrófono: ' + e.message); }
     });
     $('assistantSavePrefs')?.addEventListener('click', async () => {
       prefs.name = $('assistantName').value.trim().slice(0,32) || 'Asistente';
