@@ -4,6 +4,7 @@ const files = [
   'index.html',
   'assistant.js',
   'offline.js',
+  'sw.js',
   'manifest.webmanifest',
   'icon-192.png',
   'icon-512.png'
