@@ -353,10 +353,38 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       recognition.onresult = event => {
         for (let i = event.resultIndex; i < event.results.length; i++) {
           if (!event.results[i].isFinal) continue; const transcript = event.results[i][0].transcript.trim();
-          if (awaitingWakeAnswer) { awaitingWakeAnswer = false; sendMessage(transcript, true); continue; }
-          const escaped = prefs.wakeWord.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
-          const re = new RegExp('\\b' + escaped + '\\b[,.:; ]*(.*)', 'i'), match = transcript.match(re);
-          if (match) { const question = (match[1] || '').trim(); if (question) sendMessage(question, true); else { awaitingWakeAnswer = true; speak('Te escucho. ¿Qué deseas consultar?'); setStatus('Te escucho. Haz tu pregunta.'); } }
+          if (awaitingWakeAnswer) {
+            const answer = normalizeVoiceText(transcript);
+            const no = /^(no|no gracias|ahora no|cancelar|cancela)$/.test(answer);
+            const yesMatch = answer.match(/^(?:si|claro|por supuesto|afirmativo|correcto)(?:\\s+|$)(.*)$/);
+            if (no) {
+              awaitingWakeAnswer = false;
+              speak('De acuerdo. Vuelvo al modo de espera.');
+              setStatus('Activación cancelada. Esperando la palabra clave.');
+              continue;
+            }
+            if (yesMatch) {
+              awaitingWakeAnswer = false;
+              conversationActive = true;
+              $('assistantConversation')?.classList.remove('hidden');
+              const command = (yesMatch[1] || '').trim();
+              setStatus(command ? 'Procesando tu instrucción…' : 'Te escucho. Di tu instrucción.');
+              if (command) sendMessage(command, true);
+              else speak('Te escucho. ¿Qué necesitas?', startConversationListening);
+              continue;
+            }
+            speak('Por favor, responde sí o no. ¿Me necesitas?');
+            setStatus('Esperando confirmación: responde sí o no.');
+            continue;
+          }
+          const escaped = prefs.wakeWord.replace(/[.*+?^$()|[\\]\\\\]/g, '\\\\$&');
+          const re = new RegExp('\\\\b' + escaped + '\\\\b[,.:; ]*(.*)', 'i'), match = transcript.match(re);
+          if (match) {
+            const command = (match[1] || '').trim();
+            awaitingWakeAnswer = true;
+            speak('¿Me necesitas?');
+            setStatus(command ? 'Palabra detectada. Confirma diciendo sí o no; después procesaré tu instrucción.' : 'Palabra detectada. Esperando confirmación.');
+          }
         }
       };
       recognition.onerror = event => { if (event.error === 'not-allowed' || event.error === 'service-not-allowed') { stopRecognition(); setStatus('Permite el micrófono en tu navegador para activar la escucha.'); } else if (event.error !== 'no-speech' && event.error !== 'aborted') setStatus('Reconocimiento de voz: ' + event.error); };
