@@ -847,7 +847,7 @@ $('disableDeviceLock').onclick=()=>{if(!user)return;localStorage.removeItem(lock
 $('lockTimeout').onchange=()=>{if(!user)return;const p=lockPrefs(user.id)||{};p.timeout=Number($('lockTimeout').value);localStorage.setItem(lockKey(user.id),JSON.stringify(p));resetLockTimer()};
 $('unlockDevice').onclick=unlockWithDevice;
 
-function normalizeVoiceUnlock(value){return String(value||'').toLocaleLowerCase('es-CO').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[¿?¡!.,;:]+/g,' ').replace(/\\s+/g,' ').trim()}
+function normalizeVoiceUnlock(value){return String(value||'').toLocaleLowerCase('es-CO').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[¿?¡!.,;:]+/g,' ').replace(/\s+/g,' ').trim()}
 function saveVoiceUnlockPhrase(){
  if(!user)return;
  const phrase=String($('voiceUnlockPhrase')?.value||'').trim();
