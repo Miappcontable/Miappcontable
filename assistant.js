@@ -88,6 +88,8 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
   function renderPrefs() { if ($('assistantName')) $('assistantName').value = prefs.name; if ($('assistantWakeWord')) $('assistantWakeWord').value = prefs.wakeWord; if ($('assistantRate')) $('assistantRate').value = String(prefs.rate); if ($('assistantVolume')) $('assistantVolume').value = String(prefs.volume); refreshVoices(); }
   function renderActionProposal(action) {
+    // El mismo identificador se conserva si se reintenta una confirmación tras un fallo de red.
+    action.client_action_id = action.client_action_id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2));
     awaitingActionConfirmation = true;
     const log = $('assistantMessages'); if (!log) return;
     const card = document.createElement('div'); card.className = 'assistant-message bot assistant-action-proposal';
@@ -161,8 +163,16 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
           if (/^(sí|si|sí confirmo|si confirmo|confirmo|confirmar|acepto|de acuerdo|correcto|hazlo|adelante)[.! ]*$/.test(answer)) finishConfirmation(true);
           else if (/^(no|no confirmo|cancelar|cancela|no lo hagas|mejor no)[.! ]*$/.test(answer)) finishConfirmation(false);
           else {
-            setStatus('No entendí la respuesta. La operación sigue sin ejecutarse.');
-            speak('No entendí. Di sí para confirmar o no para cancelar.', startActionConfirmationListening);
+            // Una frase distinta de sí/no se interpreta como corrección, nunca como autorización.
+            awaitingActionConfirmation = false;
+            controls.remove();
+            summary.textContent = 'Estoy ajustando la operación con tu corrección. Todavía no se ha ejecutado.';
+            pendingActionClarification = true;
+            idlePromptCount = 0;
+            try { localStorage.setItem(pendingActionKey(), '1'); } catch {}
+            history.push({ role:'assistant', content:'Operación propuesta pendiente de corrección: ' + JSON.stringify({entity:action.entity,operation:action.operation,target_id:action.target_id,fields:action.fields || {}}) });
+            history = history.slice(-10); persistHistory();
+            sendMessage('Corrección de la operación propuesta: ' + (e.results?.[0]?.[0]?.transcript || '').trim(), true);
           }
         };
         one.onerror = e => {
@@ -300,6 +310,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         if (awaitingMoreChoice) {
           awaitingMoreChoice = false;
           clearTimeout(postAnswerTimer);
+          idlePromptCount = 0;
           if (/^(sí|si|claro|por supuesto|afirmativo)[.! ]*$/i.test(t)) {
             idlePromptCount = 0;
             speak('¿En qué más te puedo ayudar?', () => {
