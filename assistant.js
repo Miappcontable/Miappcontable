@@ -3,6 +3,11 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const $ = id => document.getElementById(id);
   const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
   const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
+  let nativeVoice = null;
+  const nativeVoiceReady = globalThis.Capacitor?.isNativePlatform?.()
+    ? import('./native-voice-bridge.js').then(m => { nativeVoice = m.nativeVoice; return nativeVoice; }).catch(error => { console.error('Native voice bridge:', error); return null; })
+    : Promise.resolve(null);
+  const getSpeechRecognition = () => nativeVoice?.SpeechRecognition || window.SpeechRecognition || window.webkitSpeechRecognition;
   let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
   let busy = false, queuedVoiceMessage = null, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null, conversationRetryTimer = null, conversationRetryCount = 0, conversationListenRequested = false, idlePromptCount = 0, assistantSpeaking = false, speechGeneration = 0;
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
@@ -144,27 +149,36 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     return String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`#>~]/g, '').replace(/\s+/g, ' ').trim();
   }
   function speak(text, onDone) {
-    // Ningún temporizador de inactividad puede interrumpir una locución en curso.
     clearTimeout(postAnswerTimer);
     text = cleanForSpeech(text);
-    if (!('speechSynthesis' in window) || !text) { assistantSpeaking = false; onDone?.(); return; }
+    if (!text) { assistantSpeaking = false; onDone?.(); return; }
     const generation = ++speechGeneration;
     assistantSpeaking = true;
     $('assistantWakeToggle')?.classList.remove('voice-ready');
-    // Evita que el reconocimiento capture la propia voz del asistente.
     try { recognition?.stop(); } catch {}
-    window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = prefs.lang || 'es-CO'; utterance.rate = Number(prefs.rate) || 1; utterance.volume = Number(prefs.volume);
-    const voice = selectedVoice(); if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
-    let finished = false; const finish = () => {
+    let finished = false;
+    const finish = () => {
       if (finished || generation !== speechGeneration) return;
       finished = true; assistantSpeaking = false;
-      // Pequeña pausa para que el micrófono no confunda el eco final con una respuesta.
       if (onDone) setTimeout(onDone, 500);
     };
+    if (globalThis.Capacitor?.isNativePlatform?.()) {
+      nativeVoiceReady.then(async bridge => {
+        if (!bridge) throw new Error('No se pudo cargar el motor de voz de Android.');
+        await bridge.speak({ text, lang: prefs.lang || 'es-CO', rate: Number(prefs.rate) || 1, volume: Number(prefs.volume) });
+        finish();
+      }).catch(error => { setStatus('No pude reproducir la voz: ' + (error?.message || error)); finish(); });
+      return;
+    }
+    if (!('speechSynthesis' in window)) { assistantSpeaking = false; setStatus('Este navegador no ofrece voz hablada.'); onDone?.(); return; }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = prefs.lang || 'es-CO'; utterance.rate = Number(prefs.rate) || 1; utterance.volume = Number(prefs.volume);
+    const voice = selectedVoice(); if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
     utterance.onend = finish; utterance.onerror = finish; window.speechSynthesis.speak(utterance);
   }
   function refreshVoices() {
+    if (globalThis.Capacitor?.isNativePlatform?.()) return;
     if (!('speechSynthesis' in window)) { setStatus('Este navegador no ofrece voces habladas. Puedes usar el chat escrito.'); return; }
     voices = window.speechSynthesis.getVoices(); const select = $('assistantVoice'); if (!select) return;
     const spanish = voices.filter(v => /^es(-|_)/i.test(v.lang)), list = spanish.length ? spanish : voices; select.innerHTML = '';
@@ -240,7 +254,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     }
     function startActionConfirmationListening() {
       if (!conversationActive || !awaitingActionConfirmation || document.hidden) return;
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const SR = getSpeechRecognition();
       if (!SR) { setStatus('No se pudo activar la confirmación por voz. Usa los botones Confirmar o Cancelar.'); return; }
       try {
         const one = new SR(); recognition = one; one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; one.maxAlternatives = 1;
@@ -328,7 +342,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.remove('listening'); $('assistantWakeToggle').setAttribute('aria-label','Activar asistente'); $('assistantWakeToggle').title='Activar escucha'; } setStatus('Escucha por palabra clave desactivada.');
   }
   function startWakeListening() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SR = getSpeechRecognition();
     if (!SR) { setStatus('Este navegador no admite reconocimiento continuo. Usa el botón Hablar o escribe tu pregunta.'); return; }
     if (!getUser()) { setStatus('Inicia sesión para activar el asistente.'); return; }
     if (wakeEnabled) { stopRecognition(); return; }
@@ -396,7 +410,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     // Si el reconocimiento anterior sigue cerrándose, comprobar de nuevo pronto sin perder la solicitud.
     if (recognition) { conversationRetryTimer = setTimeout(startConversationListeningNow, 100); return; }
     conversationListenRequested = false;
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SR = getSpeechRecognition();
     if (!SR) { conversationActive = false; setStatus('Tu navegador no admite dictado por voz. Puedes continuar por escrito.'); return; }
     try {
       const one = new SR(); recognition = one; let receivedResult = false;
@@ -484,7 +498,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
   function activateFromOrb() {
     if (!getUser()) { setStatus('Inicia sesión para activar el asistente.'); return; }
-    if (conversationActive) { stopConversation(); window.speechSynthesis?.cancel(); return; }
+    if (conversationActive) { stopConversation(); window.speechSynthesis?.cancel(); nativeVoice?.stopSpeaking?.().catch(()=>{}); return; }
     conversationActive = true;
     $('assistantConversation')?.classList.remove('hidden');
     const greeting = 'Hola, ¿en qué te puedo ayudar?';
@@ -541,10 +555,10 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     orb?.addEventListener('lostpointercapture', clearOrbHold);
     orb?.addEventListener('click', e => { e.preventDefault(); });
     $('assistantSpeakTest')?.addEventListener('click', speakSample);
-    $('assistantStopVoice')?.addEventListener('click', () => { window.speechSynthesis?.cancel(); stopConversation(); stopRecognition(); });
+    $('assistantStopVoice')?.addEventListener('click', () => { window.speechSynthesis?.cancel(); nativeVoice?.stopSpeaking?.().catch(()=>{}); stopConversation(); stopRecognition(); });
     $('assistantTalk')?.addEventListener('click', () => {
       $('assistantConversation')?.classList.remove('hidden');
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const SR = getSpeechRecognition();
       if (!SR) return setStatus('El navegador no admite dictado por voz. Escribe tu pregunta.');
       const one = new SR(); one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; setStatus('Escuchando tu pregunta…');
       one.onresult = e => { const t = e.results?.[0]?.[0]?.transcript; if (t) sendMessage(t, true); };
