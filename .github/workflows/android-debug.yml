@@ -9,6 +9,7 @@ on:
       - 'index.html'
       - 'assistant.js'
       - 'offline.js'
+      - 'sw.js'
       - 'manifest.webmanifest'
       - 'icon-*.png'
       - 'package.json'
