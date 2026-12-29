@@ -66,3 +66,29 @@ La palabra de activación inicial será **Clara**. El nombre debe poder cambiars
 ## Seguridad contable
 
 La detección de «Clara» solo abre el diálogo. No crea, elimina ni modifica movimientos por sí sola. Las operaciones contables conservan sus confirmaciones explícitas.
+
+
+## Hallazgos técnicos de la revisión
+
+- El código actual de `assistant.js` usa reconocimiento continuo del navegador para detectar la palabra clave y detiene esa escucha cuando `document.hidden` pasa a verdadero. Por tanto, el comportamiento actual no puede cumplir la escucha persistente en segundo plano.
+- El flujo de conversación existente depende del WebView: reproduce «¿Me necesitas?», interpreta sí/no y procesa la instrucción con la lógica contable actual. El servicio nativo todavía no está conectado a ese flujo.
+- La integración de Porcupine para una palabra personalizada necesita el archivo real `.ppn`; para detección en español necesita también el modelo de idioma `.pv` correspondiente. No basta con guardar «Clara» como texto en preferencias. La guía oficial confirma el uso de `setKeywordPaths` y `setModelPath`. (Documentación oficial: https://picovoice.ai/docs/quick-start/porcupine-android/)
+- Android 14 y posteriores exigen declarar el tipo `microphone` y el permiso `FOREGROUND_SERVICE_MICROPHONE`, además de `RECORD_AUDIO`. El servicio debe iniciarse cuando la app está visible y el permiso está concedido; Android aplica restricciones al inicio desde segundo plano. (Documentación oficial: https://developer.android.com/about/versions/14/changes/fgs-types-required)
+- No se debe prometer que el servicio podrá abrir automáticamente la pantalla o iniciar cualquier otro reconocedor de voz mientras la app está detrás de Google Maps o con el teléfono bloqueado. Android limita los inicios de actividad desde segundo plano y el acceso al micrófono está sujeto a restricciones de uso. El diseño debe contemplar una notificación persistente y una acción explícita para volver al asistente cuando el sistema no permita reabrirlo automáticamente.
+- Picovoice indica que el comportamiento en segundo plano depende del sistema operativo y no se puede garantizar en todas las versiones. (https://picovoice.ai/docs/faq/porcupine/)
+
+## Decisión de experiencia pendiente antes de cerrar la arquitectura
+
+Para el modo con pantalla apagada o Miappcontable detrás de Google Maps, hay dos niveles distintos:
+1. **Detección persistente:** el servicio escucha «Clara» y publica una notificación al detectarla.
+2. **Conversación totalmente manos libres:** además de detectar, debe poder hablar, escuchar la respuesta y entregar el comando al WebView sin que Android bloquee el acceso al micrófono o el inicio de la interfaz.
+
+La opción 2 requiere una integración nativa más amplia que el puente actual de SpeechRecognition. No se marcará como terminada ni se generará APK hasta validar ese recorrido en Android real. Si el sistema no permite continuar sin interacción, se informará claramente y se ofrecerá la notificación como alternativa; nunca se intentará eludir el bloqueo del teléfono.
+
+## Estado actualizado de la etapa 1
+
+- [x] Auditar el flujo actual de detección y conversación en `assistant.js`.
+- [x] Confirmar que el reconocimiento web actual se detiene al pasar a segundo plano.
+- [x] Documentar restricciones de servicios de micrófono en Android 14+ y límites de apertura de interfaz.
+- [ ] Definir si el primer prototipo acepta tocar la notificación cuando Android no permita continuar en manos libres.
+- [ ] Implementar y probar el servicio nativo, plugin Capacitor y ciclo completo antes de habilitar cualquier compilación.
