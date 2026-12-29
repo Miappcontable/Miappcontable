@@ -264,6 +264,18 @@ body[data-palette="blue"]{--orb-a:#a8d5ff;--orb-b:#438bd0;--orb-c:#214c83;--orb-
 .quick-add-menu button{border:0;border-radius:10px;background:transparent;color:var(--ink);text-align:left;padding:10px 11px;font-size:14px;font-weight:750;letter-spacing:.01em;line-height:1.25}
 .quick-add-menu button:active,.quick-add-menu button:focus-visible{background:var(--soft);outline:0}
 @media(max-width:460px){.quick-add-button{bottom:102px;width:44px;height:44px}.quick-add-menu{bottom:153px}}
+
+.assistant-chat-history{margin:12px 0 4px;padding:12px;border:1px solid var(--line,#d7ded9);border-radius:14px;background:var(--card,#fff)}
+.assistant-chat-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+.assistant-chat-history-head>div{display:flex;gap:6px;flex-wrap:wrap}
+.assistant-chat-history-head button{font-size:12px;padding:7px 9px}
+.assistant-chat-list{display:grid;gap:6px;max-height:230px;overflow:auto}
+.assistant-chat-row{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1px solid var(--line,#d7ded9);border-radius:10px}
+.assistant-chat-row.active{border-color:var(--accent,#26866a);background:color-mix(in srgb,var(--accent,#26866a) 8%,transparent)}
+.assistant-chat-check{width:18px;height:18px;flex:0 0 auto}
+.assistant-chat-open{display:flex;flex:1;min-width:0;align-items:flex-start;justify-content:space-between;gap:8px;text-align:left;background:transparent;border:0;color:inherit;padding:3px;font:inherit}
+.assistant-chat-open small{flex:0 0 auto;color:var(--muted,#68756e);font-size:10px}
+@media(max-width:520px){.assistant-chat-open{flex-direction:column;gap:2px}.assistant-chat-history-head>div{width:100%}.assistant-chat-history-head button{flex:1}}
 </style>
 </head>
 <body>
@@ -339,6 +351,7 @@ body[data-palette="blue"]{--orb-a:#a8d5ff;--orb-b:#438bd0;--orb-c:#214c83;--orb-
   <div class="card assistant-shell assistant-orbit-layout">
    <div class="assistant-conversation hidden" id="assistantConversation"><div class="assistant-response-card"><div class="assistant-conversation-head"><strong>Conversación</strong><button type="button" class="assistant-close" id="assistantPanelClose" aria-label="Ocultar conversación">×</button></div><div id="assistantMessages" class="assistant-messages" aria-live="polite" aria-label="Mensajes de la conversación"></div></div>
    <form id="assistantForm" class="assistant-compose"><input id="assistantInput" autocomplete="off" maxlength="2500" placeholder="Escribe aquí tu pregunta…" aria-label="Escribe tu pregunta"><button class="primary" id="assistantSend" type="submit">Enviar</button></form>
+   <div class="assistant-chat-history"><div class="assistant-chat-history-head"><strong>Mis conversaciones</strong><div><button type="button" class="secondary" id="assistantNewChat">＋ Nuevo chat</button><button type="button" class="secondary" id="assistantDeleteChats">Eliminar seleccionados</button></div></div><div id="assistantChatList" class="assistant-chat-list" aria-label="Conversaciones guardadas"></div></div>
    <div class="assistant-controls assistant-toolbar"><button class="secondary assistant-action" id="assistantTalk" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm-6-3a6 6 0 0 0 12 0m-6 6v4m-4 0h8"/></svg><span>Hablar</span></button><button class="secondary assistant-action" id="assistantStopVoice" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7zM4 4l16 16"/></svg><span>Detener</span></button><label class="assistant-read-toggle"><input id="assistantSpeak" type="checkbox" checked><span>Leer respuestas</span></label></div>
    <p id="assistantStatus" class="assistant-status" role="status">Asistente listo. La escucha no se activa al abrir la aplicación.</p></div>
   </div>
