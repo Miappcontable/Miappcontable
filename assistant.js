@@ -339,7 +339,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
   function stopRecognition() {
     wakeEnabled = false; awaitingWakeAnswer = false; prefs.autoWake = false; persistPrefs(); const sb = getSupabase(); if (sb && getUser()) sb.auth.updateUser({ data:{ assistant_auto_wake:false } }).catch(()=>{}); try { recognition?.stop(); } catch {} recognition = null;
-    if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.remove('listening'); $('assistantWakeToggle').setAttribute('aria-label','Activar asistente'); $('assistantWakeToggle').title='Activar escucha'; } setStatus('Escucha por palabra clave desactivada.');
+    if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.remove('listening'); $('assistantWakeToggle').setAttribute('aria-label','Activar asistente'); $('assistantWakeToggle').title='Activar escucha'; } const wakeButton=$('assistantWakeListenToggle'); if(wakeButton) wakeButton.textContent='Activar palabra clave'; setStatus('Escucha por palabra clave desactivada.');
   }
   function startWakeListening() {
     const SR = getSpeechRecognition();
@@ -348,7 +348,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if (wakeEnabled) { stopRecognition(); return; }
     try {
       recognition = new SR(); recognition.lang = prefs.lang || 'es-CO'; recognition.continuous = true; recognition.interimResults = false; recognition.maxAlternatives = 1;
-      wakeEnabled = true; prefs.autoWake = true; persistPrefs(); const sb = getSupabase(); if (sb && getUser()) sb.auth.updateUser({ data:{ assistant_auto_wake:true } }).catch(()=>{}); if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.add('listening'); $('assistantWakeToggle').setAttribute('aria-label','Detener escucha'); $('assistantWakeToggle').title='Detener escucha'; }
+      wakeEnabled = true; prefs.autoWake = true; persistPrefs(); const sb = getSupabase(); if (sb && getUser()) sb.auth.updateUser({ data:{ assistant_auto_wake:true } }).catch(()=>{}); if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.add('listening'); $('assistantWakeToggle').setAttribute('aria-label','Detener escucha'); $('assistantWakeToggle').title='Detener escucha'; } const wakeButton=$('assistantWakeListenToggle'); if(wakeButton) wakeButton.textContent='Desactivar palabra clave';
       setStatus('Escuchando en primer plano. Di «' + prefs.wakeWord + '».');
       recognition.onresult = event => {
         for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -360,7 +360,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         }
       };
       recognition.onerror = event => { if (event.error === 'not-allowed' || event.error === 'service-not-allowed') { stopRecognition(); setStatus('Permite el micrófono en tu navegador para activar la escucha.'); } else if (event.error !== 'no-speech' && event.error !== 'aborted') setStatus('Reconocimiento de voz: ' + event.error); };
-      recognition.onend = () => { if (wakeEnabled && !document.hidden) setTimeout(() => { if (wakeEnabled && recognition) { try { recognition.start(); } catch {} } }, 700); else if (document.hidden && wakeEnabled) setStatus('La escucha se pausó porque la aplicación quedó en segundo plano.'); };
+      recognition.onend = () => { if (wakeEnabled && !document.hidden) { const resume=()=>{ if(!wakeEnabled || !recognition || document.hidden) return; if(assistantSpeaking || conversationActive){ setTimeout(resume,500); return; } try { recognition.start(); } catch { setTimeout(resume,900); } }; setTimeout(resume,700); } else if (document.hidden && wakeEnabled) setStatus('La escucha se pausó porque la aplicación quedó en segundo plano.'); };
       recognition.start();
     } catch (e) { stopRecognition(); setStatus('No se pudo activar el micrófono: ' + e.message); }
   }
@@ -554,6 +554,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     orb?.addEventListener('pointercancel', clearOrbHold);
     orb?.addEventListener('lostpointercapture', clearOrbHold);
     orb?.addEventListener('click', e => { e.preventDefault(); });
+    $('assistantWakeListenToggle')?.addEventListener('click', () => { if (wakeEnabled) stopRecognition(); else startWakeListening(); });
     $('assistantSpeakTest')?.addEventListener('click', speakSample);
     $('assistantStopVoice')?.addEventListener('click', () => { window.speechSynthesis?.cancel(); nativeVoice?.stopSpeaking?.().catch(()=>{}); stopConversation(); stopRecognition(); });
     $('assistantTalk')?.addEventListener('click', () => {
