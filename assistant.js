@@ -4,7 +4,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
   const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
   let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
-  let busy = false, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null, conversationRetryTimer = null, conversationRetryCount = 0, conversationListenRequested = false, idlePromptCount = 0;
+  let busy = false, queuedVoiceMessage = null, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null, conversationRetryTimer = null, conversationRetryCount = 0, conversationListenRequested = false, idlePromptCount = 0;
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
   const historyKey = () => storageKey() + '_conversation';
@@ -14,7 +14,20 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const persistHistory = () => { try { localStorage.setItem(historyKey(), JSON.stringify(history.slice(-10))); } catch {} };
   const restoreHistory = () => { try { const saved = JSON.parse(localStorage.getItem(historyKey()) || '[]'); return Array.isArray(saved) ? saved.filter(x => x && (x.role === 'user' || x.role === 'assistant') && typeof x.content === 'string').slice(-10) : []; } catch { return []; } };
   const setStatus = text => { const el = $('assistantStatus'); if (el) el.textContent = text; };
-  const setBusy = value => { busy = value; if ($('assistantSend')) $('assistantSend').disabled = value; if ($('assistantInput')) $('assistantInput').disabled = value; if ($('assistantSend')) $('assistantSend').textContent = value ? 'Consultando…' : 'Enviar'; };
+  const setBusy = value => {
+    busy = value;
+    if ($('assistantSend')) $('assistantSend').disabled = value;
+    if ($('assistantInput')) $('assistantInput').disabled = value;
+    if ($('assistantSend')) $('assistantSend').textContent = value ? 'Consultando…' : 'Enviar';
+    const log = $('assistantMessages');
+    let indicator = log?.querySelector('.assistant-typing');
+    if (value && log && !indicator) {
+      indicator = document.createElement('div'); indicator.className = 'assistant-message bot assistant-typing';
+      const who = document.createElement('b'); who.textContent = prefs.name;
+      const body = document.createElement('div'); body.textContent = 'Estoy revisando tu información…';
+      indicator.append(who, body); log.append(indicator); log.scrollTop = log.scrollHeight;
+    } else if (!value) indicator?.remove();
+  };
   function addMessage(role, content) {
     const log = $('assistantMessages'); if (!log) return;
     const item = document.createElement('div'); item.className = 'assistant-message ' + (role === 'user' ? 'user' : 'bot');
@@ -184,7 +197,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     }
   }
   async function sendMessage(raw, fromVoice = false) {
-    const message = String(raw || '').trim(); if (!message || busy) return;
+    const message = String(raw || '').trim(); if (!message) return; if (busy) { if (fromVoice && !queuedVoiceMessage) queuedVoiceMessage = message; return; }
     const continuingAction = pendingActionClarification;
     const sb = getSupabase(), user = getUser(); if (!sb || !user) { setStatus('Inicia sesión para consultar tu contabilidad.'); return; }
     history.push({ role:'user', content:message }); history = history.slice(-10); persistHistory(); addMessage('user', message); if ($('assistantInput')) $('assistantInput').value = '';
@@ -226,7 +239,15 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       const msg = e.message || 'Error al consultar el asistente.';
       addMessage('assistant', 'No pude completar la consulta: ' + msg); setStatus(msg);
       if (fromVoice && conversationActive) speak('No pude completar la consulta. ¿Necesitas algo más?', startConversationListening);
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+      if (queuedVoiceMessage && conversationActive) {
+        const queued = queuedVoiceMessage; queuedVoiceMessage = null;
+        setTimeout(() => sendMessage(queued, true), 0);
+      } else if (conversationActive && conversationListenRequested && !awaitingActionConfirmation) {
+        startConversationListening();
+      }
+    }
   }
   function stopRecognition() {
     wakeEnabled = false; awaitingWakeAnswer = false; prefs.autoWake = false; persistPrefs(); const sb = getSupabase(); if (sb && getUser()) sb.auth.updateUser({ data:{ assistant_auto_wake:false } }).catch(()=>{}); try { recognition?.stop(); } catch {} recognition = null;
@@ -292,7 +313,8 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     conversationRetryTimer = setTimeout(startConversationListeningNow, 150);
   }
   function startConversationListeningNow() {
-    if (!conversationActive || awaitingActionConfirmation || document.hidden || busy) return;
+    if (!conversationActive || awaitingActionConfirmation || document.hidden) return;
+    if (busy) { conversationListenRequested = true; conversationRetryTimer = setTimeout(startConversationListeningNow, 120); return; }
     // Si el reconocimiento anterior sigue cerrándose, comprobar de nuevo pronto sin perder la solicitud.
     if (recognition) { conversationRetryTimer = setTimeout(startConversationListeningNow, 100); return; }
     conversationListenRequested = false;
@@ -300,10 +322,12 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if (!SR) { conversationActive = false; setStatus('Tu navegador no admite dictado por voz. Puedes continuar por escrito.'); return; }
     try {
       const one = new SR(); recognition = one; let receivedResult = false;
-      one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; one.maxAlternatives = 1;
+      one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = true; one.maxAlternatives = 1;
       one.onresult = e => {
-        const t = e.results?.[0]?.[0]?.transcript?.trim() || '';
+        const latest = e.results?.[e.results.length - 1];
+        const t = latest?.[0]?.transcript?.trim() || '';
         if (!t || !conversationActive) return;
+        if (!latest.isFinal) { setStatus('Te escucho: ' + t); return; }
         clearTimeout(postAnswerTimer);
         conversationListenRequested = false;
         receivedResult = true; conversationRetryCount = 0;
@@ -447,7 +471,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     keepScreenAwake();
   }
   async function onUserChanged() {
-    prefs = readPrefs(); history = restoreHistory(); const sb = getSupabase();
+    prefs = readPrefs(); history = restoreHistory(); try { pendingActionClarification = localStorage.getItem(pendingActionKey()) === '1'; } catch { pendingActionClarification = false; } const sb = getSupabase();
     if (sb && getUser()) {
       const { data } = await sb.auth.getUser(), meta = data?.user?.user_metadata || {};
       prefs = { ...prefs, name:meta.assistant_name||prefs.name, wakeWord:meta.assistant_wake_word||prefs.wakeWord, voice:meta.assistant_voice||prefs.voice, rate:Number(meta.assistant_rate??prefs.rate), volume:Number(meta.assistant_volume??prefs.volume), autoWake:false };
@@ -456,7 +480,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     renderPrefs(); const log = $('assistantMessages');
     if (log) log.innerHTML = '';
     if ($('assistantHeading')) $('assistantHeading').textContent = 'Conversar con ' + prefs.name;
-    if (log) addMessage('assistant', 'Toca el círculo para hablar. Deslízalo hacia arriba para abrir el chat escrito.');
+    restoreConversationView();
     if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.remove('listening'); $('assistantWakeToggle').setAttribute('aria-label','Activar asistente'); $('assistantWakeToggle').title='Activar escucha «' + prefs.wakeWord + '»'; }
     prefs.autoWake = false;
   }
