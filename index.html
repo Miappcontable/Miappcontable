@@ -654,7 +654,9 @@ function cashBefore(cutoff){
  return total;
 }
 function initSummaryFilters(){
+ const selectedMonth=Number($('summaryMonth').value)||Number(today().slice(5,7));
  $('summaryMonth').innerHTML=monthNames.map((m,i)=>'<option value="'+(i+1)+'">'+m[0].toUpperCase()+m.slice(1)+'</option>').join('');
+ $('summaryMonth').value=String(selectedMonth);
  const years=new Set([Number(today().slice(0,4))]);
  for(const m of moves){const y=Number(String(m.occurred_on||'').slice(0,4));if(y>1900)years.add(y)}
  const current=Number(today().slice(0,4));for(let y=current-5;y<=current+1;y++)years.add(y);
