@@ -2,7 +2,7 @@
 export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) {
   const $ = id => document.getElementById(id);
   const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
-  const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
+  const defaults = { name: 'Asistente', wakeWord: 'asistente', closePhrases: ['ya terminamos', 'cierra mi contabilidad', 'hasta luego'], voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
   let nativeVoice = null;
   const nativeVoiceReady = globalThis.Capacitor?.isNativePlatform?.()
     ? import('./native-voice-bridge.js').then(m => { nativeVoice = m.nativeVoice; return nativeVoice; }).catch(error => { console.error('Native voice bridge:', error); return null; })
@@ -187,7 +187,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if (prefs.voice && list.some(v => v.name + '|' + v.lang === prefs.voice)) select.value = prefs.voice;
     else { prefs.voice = list[0].name + '|' + list[0].lang; select.value = prefs.voice; persistPrefs(); }
   }
-  function renderPrefs() { if ($('assistantName')) $('assistantName').value = prefs.name; if ($('assistantWakeWord')) $('assistantWakeWord').value = prefs.wakeWord; if ($('assistantRate')) $('assistantRate').value = String(prefs.rate); if ($('assistantVolume')) $('assistantVolume').value = String(prefs.volume); refreshVoices(); }
+  function renderPrefs() { if ($('assistantName')) $('assistantName').value = prefs.name; if ($('assistantWakeWord')) $('assistantWakeWord').value = prefs.wakeWord; if ($('assistantClosePhrases')) $('assistantClosePhrases').value = (Array.isArray(prefs.closePhrases) ? prefs.closePhrases : defaults.closePhrases).join('\n'); if ($('assistantRate')) $('assistantRate').value = String(prefs.rate); if ($('assistantVolume')) $('assistantVolume').value = String(prefs.volume); refreshVoices(); }
   function renderActionProposal(action) {
     // El mismo identificador se conserva si se reintenta una confirmación tras un fallo de red.
     action.client_action_id = action.client_action_id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2));
@@ -365,6 +365,14 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     } catch (e) { stopRecognition(); setStatus('No se pudo activar el micrófono: ' + e.message); }
   }
 
+  function normalizeVoiceText(value) {
+    return String(value || '').toLocaleLowerCase('es-CO').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[¿?¡!.,;:]+/g, ' ').replace(/\\s+/g, ' ').trim();
+  }
+  function isConfiguredClosePhrase(value) {
+    const phrases = Array.isArray(prefs.closePhrases) ? prefs.closePhrases : defaults.closePhrases;
+    return phrases.some(phrase => normalizeVoiceText(phrase) === value && value.length > 0);
+  }
+
   function armIdleTimeout() {
     clearTimeout(postAnswerTimer);
     postAnswerTimer = setTimeout(() => {
@@ -419,8 +427,8 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         const latest = e.results?.[e.results.length - 1];
         const t = latest?.[0]?.transcript?.trim() || '';
         if (!t || !conversationActive) return;
-        const exitText = t.toLocaleLowerCase('es-CO').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[¿?¡!.,;:]+/g, ' ').replace(/\\s+/g, ' ').trim();
-        const isGoodbyePhrase = /^(?:no gracias|muchas gracias|hasta luego|adios|eso es todo)(?:\\s.*)?$/.test(exitText);
+        const exitText = normalizeVoiceText(t);
+        const isGoodbyePhrase = isConfiguredClosePhrase(exitText) || /^(?:no gracias|muchas gracias|hasta luego|adios|eso es todo)$/.test(exitText);
         if (!latest.isFinal) { setStatus('Te escucho: ' + t); return; }
         clearTimeout(postAnswerTimer);
         conversationListenRequested = false;
@@ -570,12 +578,14 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     $('assistantSavePrefs')?.addEventListener('click', async () => {
       prefs.name = $('assistantName').value.trim().slice(0,32) || 'Asistente';
       prefs.wakeWord = $('assistantWakeWord').value.trim().toLowerCase().slice(0,32) || 'asistente';
+      prefs.closePhrases = String($('assistantClosePhrases')?.value || '').split(/\\r?\\n/).map(x => x.trim().slice(0,64)).filter(Boolean).filter((x,i,arr) => arr.findIndex(y => normalizeVoiceText(y) === normalizeVoiceText(x)) === i).slice(0,10);
+      if (!prefs.closePhrases.length) prefs.closePhrases = [...defaults.closePhrases];
       prefs.voice = $('assistantVoice').value || prefs.voice; prefs.rate = Number($('assistantRate').value) || 1; prefs.volume = Number($('assistantVolume').value);
       persistPrefs();
       if ($('assistantHeading')) $('assistantHeading').textContent = 'Conversar con ' + prefs.name;
       try {
         const sb = getSupabase();
-        if (sb) { const { error } = await sb.auth.updateUser({ data:{ assistant_name:prefs.name, assistant_wake_word:prefs.wakeWord, assistant_voice:prefs.voice, assistant_rate:prefs.rate, assistant_volume:prefs.volume, assistant_auto_wake:false } }); if (error) throw error; }
+        if (sb) { const { error } = await sb.auth.updateUser({ data:{ assistant_name:prefs.name, assistant_wake_word:prefs.wakeWord, assistant_close_phrases:prefs.closePhrases, assistant_voice:prefs.voice, assistant_rate:prefs.rate, assistant_volume:prefs.volume, assistant_auto_wake:false } }); if (error) throw error; }
         if ($('assistantWakeToggle')) { $('assistantWakeToggle').classList.remove('listening'); $('assistantWakeToggle').setAttribute('aria-label','Activar asistente'); } setStatus('Preferencias guardadas en tu perfil.');
       } catch (e) { setStatus('Se guardaron en este teléfono, pero no en la nube: ' + e.message); }
     });
@@ -598,7 +608,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     try { pendingActionClarification = localStorage.getItem(pendingActionKey()) === '1'; } catch { pendingActionClarification = false; } const sb = getSupabase();
     if (sb && getUser()) {
       const { data } = await sb.auth.getUser(), meta = data?.user?.user_metadata || {};
-      prefs = { ...prefs, name:meta.assistant_name||prefs.name, wakeWord:meta.assistant_wake_word||prefs.wakeWord, voice:meta.assistant_voice||prefs.voice, rate:Number(meta.assistant_rate??prefs.rate), volume:Number(meta.assistant_volume??prefs.volume), autoWake:false };
+      prefs = { ...prefs, name:meta.assistant_name||prefs.name, wakeWord:meta.assistant_wake_word||prefs.wakeWord, closePhrases:Array.isArray(meta.assistant_close_phrases)?meta.assistant_close_phrases:(prefs.closePhrases||defaults.closePhrases), voice:meta.assistant_voice||prefs.voice, rate:Number(meta.assistant_rate??prefs.rate), volume:Number(meta.assistant_volume??prefs.volume), autoWake:false };
       persistPrefs();
     }
     renderPrefs(); const log = $('assistantMessages');
