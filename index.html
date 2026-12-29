@@ -376,7 +376,7 @@ import { initAssistant } from './assistant.js';
 
 const $=id=>document.getElementById(id);
 const money=n=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(n)||0);
-const today=()=>new Date().toLocaleDateString('en-CA');
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota'}).format(new Date());
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let supabase=null, user=null, accounts=[], moves=[], debts=[], payments=[], balances=[], debtBalances=[], ops=[], editing=null, lastError='';
 const assistant=initAssistant({getSupabase:()=>supabase,getUser:()=>user,getData:()=>({accounts,moves,debts,payments}),getLedgerName:()=>$('ledgerName')?.value||'Miappcontable'});
