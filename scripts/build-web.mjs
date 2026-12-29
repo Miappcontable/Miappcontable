@@ -1,4 +1,5 @@
 import { cp, mkdir, rm } from 'node:fs/promises';
+import { build } from 'esbuild';
 
 const files = [
   'index.html',
@@ -13,4 +14,13 @@ const files = [
 await rm('www', { recursive: true, force: true });
 await mkdir('www', { recursive: true });
 for (const file of files) await cp(file, `www/${file}`);
-console.log('Web assets copied to www/.');
+
+await build({
+  entryPoints: ['native/voice-bridge.js'],
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2020',
+  outfile: 'www/native-voice-bridge.js'
+});
+console.log('Web assets and bundled native voice bridge copied to www/.');
