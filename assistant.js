@@ -530,12 +530,12 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         if (!orbPointerDown) return;
         orbHoldActivated = true;
         activateFromOrb();
-      }, 3000);
+      }, 1500);
     });
     orb?.addEventListener('pointerup', () => {
       const activated = orbHoldActivated;
       clearOrbHold();
-      if (!activated) setStatus('Mantén presionado el círculo durante 3 segundos para activar o apagar el asistente.');
+      if (!activated) setStatus('Mantén presionado el círculo durante 1,5 segundos para activar o apagar el asistente.');
     });
     orb?.addEventListener('pointercancel', clearOrbHold);
     orb?.addEventListener('lostpointercapture', clearOrbHold);
