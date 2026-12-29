@@ -73,3 +73,11 @@ Las pruebas de JavaScript y los flujos simulados se pueden automatizar. La integ
 - No se han cambiado archivos de producción.
 - No se han cambiado datos, tablas, políticas ni funciones de Supabase.
 - Pendiente: crear el esqueleto Capacitor y los puentes nativos después de validar la configuración de compilación disponible.
+
+## Preparación de compilación Android
+
+Se añadió el flujo `.github/workflows/android-debug.yml` para generar un APK de depuración en GitHub Actions, sin modificar la rama de producción. Se ejecuta al enviar cambios relevantes a `voice-native-prototype` o manualmente desde la pestaña Actions.
+
+El flujo instala dependencias, copia los recursos web, genera el proyecto Android con Capacitor, sincroniza los archivos y compila `app-debug.apk`. El APK se publica como artefacto temporal de la ejecución durante 14 días.
+
+**Alcance actual:** este APK sería un contenedor Android de la aplicación web. No incluye todavía el servicio nativo de detección de palabra de activación ni escucha en segundo plano. Esos componentes requieren desarrollo Android adicional y pruebas físicas. La compilación automática tampoco sustituye las pruebas de permisos, audio, sesión, sincronización y funcionamiento con Google Maps abierto.
