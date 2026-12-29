@@ -306,7 +306,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
 
   function startConversationListening() {
-    if (!conversationActive || awaitingActionConfirmation || document.hidden || busy) return;
+    if (!conversationActive || awaitingActionConfirmation || document.hidden) return;
     conversationListenRequested = true;
     clearTimeout(conversationRetryTimer);
     // Espera breve para que Android/Chrome libere el canal de audio; los reintentos cubren demoras adicionales.
@@ -394,7 +394,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     }
   }
   function stopConversation() {
-    conversationActive = false; awaitingActionConfirmation = false; awaitingMoreChoice = false; conversationListenRequested = false; clearTimeout(postAnswerTimer); clearTimeout(conversationRetryTimer); conversationRetryCount = 0; idlePromptCount = 0;
+    conversationActive = false; awaitingActionConfirmation = false; awaitingMoreChoice = false; conversationListenRequested = false; queuedVoiceMessage = null; clearTimeout(postAnswerTimer); clearTimeout(conversationRetryTimer); conversationRetryCount = 0; idlePromptCount = 0;
     try { recognition?.stop(); } catch {}
     recognition = null;
     if ($('assistantWakeToggle')) $('assistantWakeToggle').classList.remove('listening');
@@ -404,6 +404,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     if (!getUser()) { setStatus('Inicia sesión para activar el asistente.'); return; }
     if (conversationActive) { stopConversation(); window.speechSynthesis?.cancel(); return; }
     conversationActive = true;
+    $('assistantConversation')?.classList.remove('hidden');
     const greeting = 'Hola, ¿en qué te puedo ayudar?';
     showOrbListeningStatus();
     speak(greeting, startConversationListening);
@@ -433,11 +434,12 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
 
   function setupEvents() {
-    $('assistantForm')?.addEventListener('submit', e => { e.preventDefault(); sendMessage($('assistantInput').value, false); });
+    $('assistantForm')?.addEventListener('submit', e => { e.preventDefault(); $('assistantConversation')?.classList.remove('hidden'); sendMessage($('assistantInput').value, false); });
     $('assistantWakeToggle')?.addEventListener('click',()=>{if(window.__orbSuppressClick)return;activateFromOrb();});
     $('assistantSpeakTest')?.addEventListener('click', speakSample);
     $('assistantStopVoice')?.addEventListener('click', () => { window.speechSynthesis?.cancel(); stopConversation(); stopRecognition(); });
     $('assistantTalk')?.addEventListener('click', () => {
+      $('assistantConversation')?.classList.remove('hidden');
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) return setStatus('El navegador no admite dictado por voz. Escribe tu pregunta.');
       const one = new SR(); one.lang = prefs.lang || 'es-CO'; one.continuous = false; one.interimResults = false; setStatus('Escuchando tu pregunta…');
