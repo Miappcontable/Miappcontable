@@ -366,7 +366,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
 
   function normalizeVoiceText(value) {
-    return String(value || '').toLocaleLowerCase('es-CO').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[¿?¡!.,;:]+/g, ' ').replace(/\\s+/g, ' ').trim();
+    return String(value || '').toLocaleLowerCase('es-CO').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[¿?¡!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
   }
   function isConfiguredClosePhrase(value) {
     const phrases = Array.isArray(prefs.closePhrases) ? prefs.closePhrases : defaults.closePhrases;
@@ -578,7 +578,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     $('assistantSavePrefs')?.addEventListener('click', async () => {
       prefs.name = $('assistantName').value.trim().slice(0,32) || 'Asistente';
       prefs.wakeWord = $('assistantWakeWord').value.trim().toLowerCase().slice(0,32) || 'asistente';
-      prefs.closePhrases = String($('assistantClosePhrases')?.value || '').split(/\\r?\\n/).map(x => x.trim().slice(0,64)).filter(Boolean).filter((x,i,arr) => arr.findIndex(y => normalizeVoiceText(y) === normalizeVoiceText(x)) === i).slice(0,10);
+      prefs.closePhrases = String($('assistantClosePhrases')?.value || '').split(/\r?\n/).map(x => x.trim().slice(0,64)).filter(Boolean).filter((x,i,arr) => arr.findIndex(y => normalizeVoiceText(y) === normalizeVoiceText(x)) === i).slice(0,10);
       if (!prefs.closePhrases.length) prefs.closePhrases = [...defaults.closePhrases];
       prefs.voice = $('assistantVoice').value || prefs.voice; prefs.rate = Number($('assistantRate').value) || 1; prefs.volume = Number($('assistantVolume').value);
       persistPrefs();
