@@ -291,7 +291,7 @@ body[data-palette="blue"]{--orb-a:#a8d5ff;--orb-b:#438bd0;--orb-c:#214c83;--orb-
 <body>
 <header><h1 id="appTitle">Miappcontable</h1><p>Tus cuentas, movimientos y deudas sincronizados en la nube.</p></header>
 <div id="syncBar" class="hidden" role="status"></div>
-<section id="deviceLock" class="hidden" aria-modal="true" role="dialog" aria-labelledby="lockTitle"><div class="lockbox"><div class="lockicon">🔐</div><h2 id="lockTitle">Miappcontable está bloqueada</h2><p class="muted">Confirma tu identidad con la seguridad de este dispositivo para continuar.</p><button class="primary" id="unlockDevice">Desbloquear con mi dispositivo</button><p id="lockMsg" class="muted" aria-live="polite"></p><button class="secondary" id="lockLogout">Cerrar sesión</button></div></section>
+<section id="deviceLock" class="hidden" aria-modal="true" role="dialog" aria-labelledby="lockTitle"><div class="lockbox"><div class="lockicon">🔐</div><h2 id="lockTitle">Miappcontable está bloqueada</h2><p class="muted">Confirma tu identidad con la seguridad de este dispositivo para continuar.</p><button class="primary" id="unlockDevice">Desbloquear con mi dispositivo</button><button class="secondary" id="unlockByVoice" type="button" style="margin-top:9px">Acceder con frase de voz · Prueba</button><p id="lockMsg" class="muted" aria-live="polite"></p><button class="secondary" id="lockLogout">Cerrar sesión</button></div></section>
 <main>
 <section id="setup" class="card hidden" aria-live="polite">
  <h2>No se pudo conectar</h2>
@@ -381,7 +381,7 @@ body[data-palette="blue"]{--orb-a:#a8d5ff;--orb-b:#438bd0;--orb-c:#214c83;--orb-
  </section>
  <section id="settings" class="tab hidden">
   <div class="card settings-card" id="ledgerSettings"><button class="settings-back" type="button">‹ Menú de ajustes</button><h2>Mi contabilidad</h2><label>Nombre de esta contabilidad</label><input id="ledgerName" maxlength="60" placeholder="Ej. Contabilidad del hogar"><button class="primary" id="saveLedgerName">Guardar nombre</button><p class="muted">El nombre se guarda en tu perfil de Supabase para que aparezca en tus dispositivos.</p></div>
-  <div class="card settings-card" id="securitySettings"><button class="settings-back" type="button">‹ Menú de ajustes</button><h2>Seguridad del dispositivo</h2><p class="muted">Usa la autenticación del teléfono o computador (huella, Face ID, PIN o método admitido por el sistema). Miappcontable no recibe ni guarda tu huella, rostro ni PIN.</p><div class="actions"><button class="primary" id="enableDeviceLock">Activar bloqueo del dispositivo</button><button class="danger" id="disableDeviceLock">Desactivar bloqueo</button></div><label for="lockTimeout">Bloqueo automático</label><select id="lockTimeout"><option value="0">Al salir o cambiar de aplicación</option><option value="1">Después de 1 minuto</option><option value="5">Después de 5 minutos</option><option value="15">Después de 15 minutos</option></select><p class="muted" id="securityStatus">Bloqueo desactivado en este dispositivo.</p></div>
+  <div class="card settings-card" id="securitySettings"><button class="settings-back" type="button">‹ Menú de ajustes</button><h2>Seguridad del dispositivo</h2><p class="muted">Usa la autenticación del teléfono o computador (huella, Face ID, PIN o método admitido por el sistema). Miappcontable no recibe ni guarda tu huella, rostro ni PIN.</p><div class="actions"><button class="primary" id="enableDeviceLock">Activar bloqueo del dispositivo</button><button class="danger" id="disableDeviceLock">Desactivar bloqueo</button></div><label for="voiceUnlockPhrase">Frase de acceso por voz (modo de pruebas)</label><input id="voiceUnlockPhrase" type="text" maxlength="80" autocomplete="off" placeholder="Escribe una frase que puedas decir"><p class="muted">Durante las pruebas, esta frase permite omitir el bloqueo interno de la aplicación. No es biometría ni una autenticación segura: alguien que la conozca o reproduzca podría entrar. No la uses como única protección de información sensible.</p><button class="secondary" id="saveVoiceUnlockPhrase" type="button">Guardar frase de voz</button><label for="lockTimeout">Bloqueo automático</label><select id="lockTimeout"><option value="0">Al salir o cambiar de aplicación</option><option value="1">Después de 1 minuto</option><option value="5">Después de 5 minutos</option><option value="15">Después de 15 minutos</option></select><p class="muted" id="securityStatus">Bloqueo desactivado en este dispositivo.</p></div>
   <div class="card assistant-config settings-card hidden" id="assistantConfig">
    <button class="settings-back" type="button">‹ Menú de ajustes</button><h2>Configuración del asistente</h2>
    <div class="assistant-settings">
@@ -418,6 +418,7 @@ body[data-palette="blue"]{--orb-a:#a8d5ff;--orb-b:#438bd0;--orb-c:#214c83;--orb-
 <script type="module">
 import * as off from './offline.js';
 import { initAssistant } from './assistant.js';
+import { nativeVoice } from './native-voice-bridge.js';
 
 const $=id=>document.getElementById(id);
 const money=n=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(n)||0);
@@ -473,7 +474,7 @@ async function unlockWithDevice(){
 }
 let lockTimer=null,lastActivity=Date.now();
 function resetLockTimer(){if(!user||!lockPrefs(user.id)?.credentialId)return;lastActivity=Date.now();clearTimeout(lockTimer);const mins=Number($('lockTimeout')?.value||lockPrefs(user.id).timeout||1);if(mins===0)return;lockTimer=setTimeout(()=>{if(user&& !document.hidden)lockApp()},mins*60000)}
-function updateSecurityStatus(){if(!user)return;const enabled=!!lockPrefs(user.id)?.credentialId;$('securityStatus').textContent=enabled?'Bloqueo del dispositivo activado en este teléfono o navegador.':'Bloqueo desactivado en este dispositivo.';$('lockTimeout').value=String(lockPrefs(user.id)?.timeout??1)}
+function updateSecurityStatus(){if(!user)return;const pref=lockPrefs(user.id)||{};const enabled=!!pref.credentialId;$('securityStatus').textContent=enabled?'Bloqueo del dispositivo activado en este teléfono o navegador.':'Bloqueo desactivado en este dispositivo.';$('lockTimeout').value=String(pref.timeout??1);if($('voiceUnlockPhrase'))$('voiceUnlockPhrase').value=pref.voiceUnlockPhrase||''}
 let listening=false;
 async function connect(){
  const c=config();if(!c.url||!c.key){showSetup();return}
@@ -845,6 +846,43 @@ $('enableDeviceLock').onclick=registerDeviceLock;
 $('disableDeviceLock').onclick=()=>{if(!user)return;localStorage.removeItem(lockKey(user.id));clearTimeout(lockTimer);updateSecurityStatus();notice('Bloqueo desactivado en este dispositivo.')};
 $('lockTimeout').onchange=()=>{if(!user)return;const p=lockPrefs(user.id)||{};p.timeout=Number($('lockTimeout').value);localStorage.setItem(lockKey(user.id),JSON.stringify(p));resetLockTimer()};
 $('unlockDevice').onclick=unlockWithDevice;
+
+function normalizeVoiceUnlock(value){return String(value||'').toLocaleLowerCase('es-CO').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[¿?¡!.,;:]+/g,' ').replace(/\\s+/g,' ').trim()}
+function saveVoiceUnlockPhrase(){
+ if(!user)return;
+ const phrase=String($('voiceUnlockPhrase')?.value||'').trim();
+ if(phrase.length<6)return notice('Escribe una frase de al menos 6 caracteres.',true);
+ const pref=lockPrefs(user.id)||{};
+ pref.voiceUnlockPhrase=phrase;
+ localStorage.setItem(lockKey(user.id),JSON.stringify(pref));
+ notice('Frase de acceso por voz guardada en este dispositivo. Recuerda que es un acceso experimental y no biométrico.');
+}
+async function unlockByVoice(){
+ if(!user)return;
+ const phrase=String(lockPrefs(user.id)?.voiceUnlockPhrase||'').trim();
+ if(!phrase){$('lockMsg').textContent='Primero configura una frase de acceso por voz en Ajustes → Seguridad.';return}
+ if(!nativeVoice?.SpeechRecognition){$('lockMsg').textContent='El reconocimiento nativo no está disponible en esta versión.';return}
+ const button=$('unlockByVoice');button.disabled=true;$('lockMsg').textContent='Escuchando. Di tu frase de acceso…';
+ const one=new nativeVoice.SpeechRecognition();one.lang='es-CO';one.continuous=false;one.interimResults=false;one.maxAlternatives=1;
+ let finished=false;
+ const finish=()=>{if(finished)return;finished=true;button.disabled=false};
+ one.onresult=event=>{
+  const heard=event.results?.[0]?.[0]?.transcript||'';
+  if(normalizeVoiceUnlock(heard)===normalizeVoiceUnlock(phrase)){
+   $('lockMsg').textContent='Frase reconocida. Abriendo Miappcontable…';
+   finish();unlockApp();
+  }else{
+   $('lockMsg').textContent='La frase no coincide. Puedes intentarlo de nuevo o usar la huella/PIN.';
+   finish();
+  }
+ };
+ one.onerror=event=>{$('lockMsg').textContent='No se pudo reconocer la frase: '+(event.message||event.error||'error de micrófono');finish()};
+ one.onend=()=>{if(!finished){$('lockMsg').textContent='No se detectó una frase completa. Inténtalo de nuevo.';finish()}};
+ try{await one.start()}catch(error){$('lockMsg').textContent='No se pudo iniciar el micrófono: '+(error.message||error);finish()}
+}
+$('saveVoiceUnlockPhrase')?.addEventListener('click',saveVoiceUnlockPhrase);
+$('unlockByVoice')?.addEventListener('click',unlockByVoice);
+
 $('lockLogout').onclick=async()=>{if(supabase)await supabase.auth.signOut({scope:'local'}).catch(()=>{});localStorage.removeItem('mc_user');user=null;location.reload()};
 ['pointerdown','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{if(!$('deviceLock').classList.contains('hidden'))return;resetLockTimer()},{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(!user||!lockPrefs(user.id)?.credentialId)return;if(document.hidden){if(Number($('lockTimeout')?.value||1)===0)lockApp();else resetLockTimer()}else if(Date.now()-lastActivity>=Number($('lockTimeout')?.value||1)*60000)lockApp()});
