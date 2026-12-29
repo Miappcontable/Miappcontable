@@ -4,7 +4,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
   const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
   let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
-  let busy = false, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null, conversationRetryTimer = null, conversationRetryCount = 0, conversationListenRequested = false;
+  let busy = false, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null, conversationRetryTimer = null, conversationRetryCount = 0, conversationListenRequested = false, idlePromptCount = 0;
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
   const historyKey = () => storageKey() + '_conversation';
@@ -136,7 +136,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         awaitingActionConfirmation = false; summary.textContent = result;
         details.textContent = 'Operación procesada. Comprueba el estado de sincronización para confirmar que llegó a la nube.';
         controls.remove();
-        if (conversationActive) speak(result, scheduleMorePrompt);
+        if (conversationActive) { idlePromptCount = 0; speak('Registro exitoso. ' + result, startPostSuccessListening); }
       } catch (e) {
         processing = false; confirm.disabled = false; cancel.disabled = false; setStatus(e.message || 'No se pudo completar la operación.');
         if (conversationActive) speak('No pude completar la operación. Puedes corregirla o cancelarla.', startConversationListening);
@@ -246,14 +246,32 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     } catch (e) { stopRecognition(); setStatus('No se pudo activar el micrófono: ' + e.message); }
   }
 
-  function scheduleMorePrompt() {
+  function armIdleTimeout() {
     clearTimeout(postAnswerTimer);
     postAnswerTimer = setTimeout(() => {
-      if (conversationActive && !document.hidden && !busy && !awaitingActionConfirmation && !pendingActionClarification) {
-        awaitingMoreChoice = true;
-        speak('¿Necesitas algo más?', startConversationListening);
+      if (!conversationActive || document.hidden || busy || awaitingActionConfirmation || pendingActionClarification) return;
+      if (idlePromptCount >= 2) {
+        stopConversation();
+        setStatus('Conversación finalizada por inactividad. El micrófono está desactivado.');
+        return;
       }
+      idlePromptCount++;
+      awaitingMoreChoice = true;
+      speak('¿Necesitas algo más?', () => {
+        startConversationListening();
+        armIdleTimeout();
+      });
     }, 10000);
+  }
+  function startPostSuccessListening() {
+    if (!conversationActive) return;
+    awaitingMoreChoice = false;
+    startConversationListening();
+    armIdleTimeout();
+  }
+  function scheduleMorePrompt() {
+    // Respuesta conversacional normal: escuchar de inmediato y conservar el ciclo de inactividad.
+    startPostSuccessListening();
   }
 
   function startConversationListening() {
@@ -282,7 +300,14 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
         if (awaitingMoreChoice) {
           awaitingMoreChoice = false;
           clearTimeout(postAnswerTimer);
-          if (/^(sí|si|claro|por supuesto|afirmativo)[.! ]*$/i.test(t)) { startConversationListening(); return; }
+          if (/^(sí|si|claro|por supuesto|afirmativo)[.! ]*$/i.test(t)) {
+            idlePromptCount = 0;
+            speak('¿En qué más te puedo ayudar?', () => {
+              startConversationListening();
+              armIdleTimeout();
+            });
+            return;
+          }
           if (/^(no|no[, ]+gracias|muchas gracias|no gracias|hasta luego|adiós|adios|eso es todo)[.! ]*$/i.test(t)) {
             stopConversation();
             speak('Hasta luego.', () => setStatus('Conversación finalizada. El micrófono está desactivado.'));
@@ -334,7 +359,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
     }
   }
   function stopConversation() {
-    conversationActive = false; awaitingActionConfirmation = false; awaitingMoreChoice = false; conversationListenRequested = false; clearTimeout(postAnswerTimer); clearTimeout(conversationRetryTimer); conversationRetryCount = 0;
+    conversationActive = false; awaitingActionConfirmation = false; awaitingMoreChoice = false; conversationListenRequested = false; clearTimeout(postAnswerTimer); clearTimeout(conversationRetryTimer); conversationRetryCount = 0; idlePromptCount = 0;
     try { recognition?.stop(); } catch {}
     recognition = null;
     if ($('assistantWakeToggle')) $('assistantWakeToggle').classList.remove('listening');
