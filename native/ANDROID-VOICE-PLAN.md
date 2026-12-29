@@ -92,3 +92,27 @@ La opción 2 requiere una integración nativa más amplia que el puente actual d
 - [x] Documentar restricciones de servicios de micrófono en Android 14+ y límites de apertura de interfaz.
 - [ ] Definir si el primer prototipo acepta tocar la notificación cuando Android no permita continuar en manos libres.
 - [ ] Implementar y probar el servicio nativo, plugin Capacitor y ciclo completo antes de habilitar cualquier compilación.
+
+
+## Alcance acordado para la primera versión
+
+- Google Maps queda fuera del uso previsto: si el usuario abre Google Maps, la escucha de Clara se pausa y no se intenta mantener una conversación encima de Maps.
+- Al volver a Miappcontable, la persona podrá reanudar la escucha desde la app. No se asumirá que Android permite reabrir el micrófono automáticamente en todos los casos.
+- Se conserva como objetivo probar el modo de espera con pantalla apagada, mediante el servicio de primer plano y su notificación permanente, sujeto a las restricciones del fabricante y de Android.
+- No se solicitará ni se intentará eludir el PIN, huella o reconocimiento facial de la pantalla de bloqueo del teléfono.
+- La primera versión prioriza estabilidad dentro de Miappcontable antes que compatibilidad simultánea con otras apps.
+
+## Bloqueos reales para completar la integración
+
+El repositorio todavía no contiene el recurso acústico exportado para «Clara» ni una AccessKey de Picovoice configurada en el entorno de compilación. Sin ambos elementos no es posible inicializar y validar el detector. La AccessKey no debe enviarse por chat ni guardarse en el repositorio. El archivo `.ppn` y el modelo `.pv` deben exportarse para Android y para el idioma elegido desde Picovoice Console.
+
+El acceso a Picovoice Console y la gestión de credenciales deben realizarse con ayuda de un adulto responsable. Cuando estén disponibles los recursos, se podrán incorporar de forma segura al proceso de compilación. Hasta entonces no se declarará terminada la integración ni se generará APK.
+
+## Estado tras la decisión del usuario
+
+- [x] Excluir Google Maps del uso de Clara en la primera versión.
+- [x] Mantener el objetivo de escucha en espera con pantalla apagada, sujeto a pruebas reales.
+- [ ] Añadir el servicio Android y el plugin Capacitor al proyecto generado.
+- [ ] Conectar el evento nativo con el diálogo «¿Me necesitas?» y la lógica existente.
+- [ ] Recibir los modelos acústicos y configurar la credencial de forma segura.
+- [ ] Revisar el proyecto completo sin ejecutar la compilación APK.
