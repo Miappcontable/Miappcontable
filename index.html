@@ -94,6 +94,10 @@ body.dark .assistant-status,body.dark .assistant-hint{color:#b8d0d0}
 #assistantWakeToggle.assistant-orb:before,#assistantWakeToggle.assistant-orb:after{content:"";position:absolute;inset:-8px;border:1px solid #47d9c0aa;border-radius:50%;animation:orbPulse 2.8s ease-out infinite;z-index:-1}
 #assistantWakeToggle.assistant-orb:after{inset:-15px;animation-delay:1.2s;border-color:#5aa9ff77}
 #assistantWakeToggle.assistant-orb.listening{box-shadow:0 0 0 6px #39e5c544,0 0 34px #39e5c5;animation:orbGlow 1.2s ease-in-out infinite alternate}
+#assistantWakeToggle.assistant-orb.sparkling{background-image:radial-gradient(circle at 16% 25%,#fff 0 1.5px,transparent 3px),radial-gradient(circle at 82% 18%,#bafff2 0 2px,transparent 4px),radial-gradient(circle at 88% 72%,#fff 0 1.5px,transparent 3px),radial-gradient(circle at 22% 82%,#7fffe7 0 2px,transparent 4px);animation:orbSparkle .85s ease-in-out infinite alternate}
+#assistantWakeToggle.assistant-orb.sparkling:before{border:2px solid #9affea;box-shadow:0 0 12px #6fffe0,0 0 24px #35d9ff}
+#assistantWakeToggle.assistant-orb.sparkling:after{border:1px dashed #b9faff;box-shadow:0 0 16px #63dfff}
+@keyframes orbSparkle{to{filter:brightness(1.65) drop-shadow(0 0 7px #6ffff0);}}
 @keyframes orbPulse{0%{transform:scale(.88);opacity:.85}100%{transform:scale(1.22);opacity:0}}
 @keyframes orbGlow{to{filter:brightness(1.35)}}
 .assistant-gear{position:fixed;right:18px;bottom:22px;z-index:80;width:52px;height:52px;border-radius:50%;border:1px solid #a9c6b7;background:#173b32;color:white;box-shadow:0 5px 18px #0003;font-size:23px}
