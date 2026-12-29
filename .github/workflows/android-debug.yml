@@ -1,4 +1,5 @@
 name: Build Android debug APK
+# Trigger rebuild for the experimental voice-access update
 
 on:
   workflow_dispatch:
