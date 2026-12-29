@@ -4,7 +4,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   const storageKey = () => 'mc_assistant_' + (getUser()?.id || 'guest');
   const defaults = { name: 'Asistente', wakeWord: 'asistente', voice: '', lang: 'es-CO', rate: 1, volume: 1, autoWake: false };
   let prefs = { ...defaults }, history = [], recognition = null, wakeEnabled = false, awaitingWakeAnswer = false;
-  let busy = false, queuedVoiceMessage = null, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null, conversationRetryTimer = null, conversationRetryCount = 0, conversationListenRequested = false, idlePromptCount = 0;
+  let busy = false, queuedVoiceMessage = null, initialized = false, voices = [], conversationActive = false, awaitingActionConfirmation = false, awaitingMoreChoice = false, postAnswerTimer = null, conversationRetryTimer = null, conversationRetryCount = 0, conversationListenRequested = false, idlePromptCount = 0, assistantSpeaking = false, speechGeneration = 0;
   const readPrefs = () => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey()) || '{}') }; } catch { return { ...defaults }; } };
   const persistPrefs = () => localStorage.setItem(storageKey(), JSON.stringify(prefs));
   const historyKey = () => storageKey() + '_conversation';
@@ -83,11 +83,20 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
   function speak(text, onDone) {
     text = cleanForSpeech(text);
-    if (!('speechSynthesis' in window) || !text) { onDone?.(); return; }
+    if (!('speechSynthesis' in window) || !text) { assistantSpeaking = false; onDone?.(); return; }
+    const generation = ++speechGeneration;
+    assistantSpeaking = true;
+    // Evita que el reconocimiento capture la propia voz del asistente.
+    try { recognition?.stop(); } catch {}
     window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = prefs.lang || 'es-CO'; utterance.rate = Number(prefs.rate) || 1; utterance.volume = Number(prefs.volume);
     const voice = selectedVoice(); if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
-    let finished = false; const finish = () => { if (!finished) { finished = true; onDone?.(); } };
+    let finished = false; const finish = () => {
+      if (finished || generation !== speechGeneration) return;
+      finished = true; assistantSpeaking = false;
+      // Pequeña pausa para que el micrófono no confunda el eco final con una respuesta.
+      if (onDone) setTimeout(onDone, 500);
+    };
     utterance.onend = finish; utterance.onerror = finish; window.speechSynthesis.speak(utterance);
   }
   function refreshVoices() {
@@ -314,6 +323,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
   }
   function startConversationListeningNow() {
     if (!conversationActive || awaitingActionConfirmation || document.hidden) return;
+    if (assistantSpeaking || window.speechSynthesis?.speaking || window.speechSynthesis?.pending) { conversationListenRequested = true; clearTimeout(conversationRetryTimer); conversationRetryTimer = setTimeout(startConversationListeningNow, 250); return; }
     if (busy) { conversationListenRequested = true; conversationRetryTimer = setTimeout(startConversationListeningNow, 120); return; }
     // Si el reconocimiento anterior sigue cerrándose, comprobar de nuevo pronto sin perder la solicitud.
     if (recognition) { conversationRetryTimer = setTimeout(startConversationListeningNow, 100); return; }
@@ -365,6 +375,7 @@ export function initAssistant({ getSupabase, getUser, getData, getLedgerName }) 
       };
       one.onend = () => {
         if (recognition === one) recognition = null;
+        if (assistantSpeaking || window.speechSynthesis?.speaking || window.speechSynthesis?.pending) return;
         if (conversationListenRequested && conversationActive && !busy && !awaitingActionConfirmation && !document.hidden) {
           startConversationListening();
           return;
